@@ -1,0 +1,41 @@
+import type { Color } from 'chess.js'
+
+export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings'
+export type EngineId = 'stockfish' | 'maia'
+export type Style = { aggression: number; exchange: number; sacrifice: number; openness: number; risk: number; mistakes: number; speed: number }
+export type GameConfig = {
+  player: Color; engine: EngineId; elo: number; depth: number; think: number; threads: number; hash: number;
+  minutes: number; increment: number; profile: string; style: Style; max: boolean; repertoire: string
+}
+export type Clock = Record<Color, number>
+export type Ply = { uci: string; spent: number; clock: Clock }
+export type Game = {
+  id: string; fen: string; plies: Ply[]; future: Ply[]; config: GameConfig; paused: boolean; anchor: number | null;
+  clock: Clock; elapsed: number; turnElapsed?: number; created: number; updated: number; outcome?: { reason: string; winner?: Color };
+  imported?: boolean; headers?: Record<string, string>; favorite: boolean; tags: string[]; notes: string
+}
+export type Guide = {
+  enabled: boolean; best: boolean; candidates: boolean; arrows: boolean; attacked: boolean; undefended: boolean;
+  blunder: boolean; material: boolean; evaluation: boolean; threats: boolean; explanation: boolean; preview: boolean; variations: boolean
+}
+export type Settings = {
+  id: 'default'; name: string; avatar: string; accent: string; theme: 'dark' | 'graphite'; light: string; dark: string;
+  boardScale: number; panel: number; notation: boolean; last: boolean; legal: boolean; sounds: boolean; volume: number;
+  animation: number; drag: boolean; sidebar: boolean; language: 'ru' | 'en'; syzygy: string; guide: Guide;
+  keys: { fullscreen: string; flip: string; pause: string }; game: GameConfig; pieces: 'classic' | 'symbols'; showPanel: boolean
+}
+export type Puzzle = { id: string; fen: string; moves: string[]; rating: number; themes: string[] }
+export type Attempt = { id: string; puzzleId: string; at: number; success: boolean; hinted: boolean; seconds: number; rating: number; themes: string[] }
+export type Opening = { id: string; name: string; eco: string; moves: string[]; key: string; custom?: boolean }
+export type OpeningProgress = { id: string; favorite: boolean; repertoire: boolean; stage: number; due: number; successes: number; failures: number }
+export type Position = { id: string; fen: string; name: string; at: number }
+export type EndgameResult = { id: string; lesson: string; at: number; success: boolean }
+export type EngineLine = { depth: number; centipawns: number | null; mate: number | null; pv: string[] }
+export type EngineResult = { bestMove: string | null; lines: EngineLine[] }
+export type Label = 'Лучший ход' | 'Отличный ход' | 'Хороший ход' | 'Неточность' | 'Ошибка' | 'Грубая ошибка'
+export type MoveReview = {
+  ply: number; fen: string; move: string; san: string; color: Color; loss: number; label: Label;
+  best: string; score: number; mate: number | null; accuracy: number; phase: 'opening' | 'middle' | 'end'; note: string;
+  missedMate?: boolean; materialRisk?: boolean
+}
+export type Review = { id: string; at: number; depth: number; moves: MoveReview[] }

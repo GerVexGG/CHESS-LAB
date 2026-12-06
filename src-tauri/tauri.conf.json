@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CHESS LAB",
+  "version": "1.0.0",
+  "identifier": "local.chesslab.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "CHESS LAB", "width": 1410, "height": 940, "minWidth": 850, "minHeight": 620, "decorations": false, "center": true }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "CHESS LAB",
+    "icon": ["icons/icon.ico"],
+    "resources": ["resources/**/*"],
+    "windows": {
+      "webviewInstallMode": { "type": "offlineInstaller", "silent": true },
+      "nsis": { "displayLanguageSelector": true, "languages": ["Russian", "English"] }
+    }
+  }
+}
