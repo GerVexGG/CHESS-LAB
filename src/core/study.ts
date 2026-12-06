@@ -167,7 +167,8 @@ export async function reviewGame(id: string, fen: string, moves: string[], depth
 export const average = (numbers: number[]) => numbers.length ? numbers.reduce((a, b) => a + b, 0) / numbers.length : undefined
 
 export function gameStats(games: Game[], reviews: Review[], since = 0) {
-  const actual = games.filter(g => !g.imported && g.created >= since && g.outcome && g.outcome.reason !== 'Партия прервана').sort((a, b) => a.created - b.created)
+  const actual = games.filter(g => !g.imported && g.mode !== 'manual' && g.mode !== 'engines' &&
+    g.created >= since && g.outcome && g.outcome.reason !== 'Партия прервана').sort((a, b) => a.created - b.created)
   let rating = 1200
   let wins = 0, losses = 0, draws = 0
   const reviewed: MoveReview[] = []
@@ -176,14 +177,19 @@ export function gameStats(games: Game[], reviews: Review[], since = 0) {
     if (result === 1) wins++
     else if (result === 0) losses++
     else draws++
-    const rated = !game.config.max && game.fen === START
+    const rated = eligibleForRating(game)
     if (rated) rating += 24 * (result - 1 / (1 + 10 ** ((game.config.elo - rating) / 400)))
     const moves = reviews.find(r => r.id === game.id)?.moves.filter(move => move.color === game.config.player) ?? []
     reviewed.push(...moves)
     return { number: index + 1, at: game.created, rating: Math.round(rating), accuracy: average(moves.map(move => move.accuracy)) }
   })
-  return { games: actual, wins, losses, draws, rated: actual.some(g => !g.config.max && g.fen === START), rating: Math.round(rating),
+  return { games: actual, wins, losses, draws, rated: actual.some(eligibleForRating), rating: Math.round(rating),
     curve, accuracy: average(reviewed.map(move => move.accuracy)), reviewed, meanDuration: average(actual.map(g => g.elapsed)),
     byColor: (color: Color) => actual.filter(g => g.config.player === color),
   }
+}
+
+export function eligibleForRating(game: Game) {
+  return !game.imported && !game.unrated && !game.parent && (!game.mode || game.mode === 'versus') &&
+    !game.config.max && game.fen === START && !game.plies.some(ply => ply.source === 'override' || ply.source === 'expedited')
 }

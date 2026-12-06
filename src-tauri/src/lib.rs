@@ -39,6 +39,7 @@ pub fn run() {
             database::delete_record,
             engine::search_engine,
             engine::cancel_engine,
+            engine::expedite_engine,
             engine::engine_status,
             local_path,
         ])

@@ -2,7 +2,9 @@ import { create } from 'zustand'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { defaultConfig, pause } from './game'
 import { lookDefaults } from '../ui/appearance'
-import type { Attempt, EndgameResult, Game, Guide, Opening, OpeningProgress, Position, Review, Route, Settings } from './types'
+import { START } from './chess'
+import { addTab, closeTab, emptyDesk, forkGame } from './workbench'
+import type { AnalysisDocument, Attempt, Desk, DeskTab, EndgameResult, Game, Guide, Opening, OpeningProgress, Position, Review, Route, Settings } from './types'
 
 export const guideDefaults: Guide = {
   enabled: false, best: true, candidates: true, arrows: true, attacked: false, undefended: false,
@@ -15,14 +17,15 @@ export const defaults: Settings = {
   animation: 160, drag: true, sidebar: true, language: 'ru', syzygy: '', guide: guideDefaults,
   keys: { fullscreen: 'F11', flip: 'f', pause: ' ' }, game: defaultConfig, pieces: 'classic', showPanel: true,
   look: lookDefaults,
+  backgroundGames: false, concealThemes: false, pinnedPanels: true,
 }
 
 interface Collections {
-  games: Game; settings: Settings; attempts: Attempt; openings: OpeningProgress; customOpenings: Opening; positions: Position; reviews: Review; endgames: EndgameResult
+  games: Game; settings: Settings; attempts: Attempt; openings: OpeningProgress; customOpenings: Opening; positions: Position; reviews: Review; endgames: EndgameResult; desks: Desk
 }
 type Collection = keyof Collections
 type Records = { [K in Collection]: Collections[K][] }
-const empty: Records = { games: [], settings: [defaults], attempts: [], openings: [], customOpenings: [], positions: [], reviews: [], endgames: [] }
+const empty: Records = { games: [], settings: [defaults], attempts: [], openings: [], customOpenings: [], positions: [], reviews: [], endgames: [], desks: [emptyDesk] }
 const browserKey = 'chess-lab-workspace'
 let writes: Promise<unknown> = Promise.resolve()
 
@@ -36,7 +39,7 @@ function queue(action: () => Promise<unknown>) {
 export function flush() { return writes }
 
 type Workspace = Records & {
-  route: Route; active: string | null; analysis: { fen: string; moves: string[]; gameId?: string; at?: number } | null;
+  route: Route; active: string | null; analysis: AnalysisDocument | null; comparison: [string, string] | null;
   editorFen: string; puzzleId?: string; puzzleTheme?: string; ready: boolean; engines: [boolean, boolean]; error: string;
   notice: { message: string; type: 'ok' | 'error'; key: number } | null;
   go: (route: Route) => void; notify: (message: string, type?: 'ok' | 'error') => void;
@@ -44,6 +47,9 @@ type Workspace = Records & {
   remove: (collection: Collection, id: string) => void;
   patchSettings: (patch: Partial<Settings>) => void;
   runGame: (game: Game) => void; updateGame: (game: Game) => void;
+  focusTab: (id: string) => void; addAnalysis: (document: AnalysisDocument, title?: string) => void;
+  removeTab: (id: string) => void; reopenTab: () => void; renameTab: (id: string, title: string) => void;
+  duplicateTab: (id: string) => void; patchAnalysis: (id: string, patch: Partial<AnalysisDocument>) => void;
 }
 
 const writeBrowser = () => {
@@ -56,11 +62,22 @@ const writeBrowser = () => {
 }
 
 export const useLab = create<Workspace>((set, get) => ({
-  ...empty, route: 'home', active: null, analysis: null, editorFen: '', ready: false, engines: [false, false], error: '', notice: null,
+  ...empty, route: 'home', active: null, analysis: null, comparison: null, editorFen: '', ready: false, engines: [false, false], error: '', notice: null,
   go: route => {
-    const current = get().games.find(game => game.id === get().active)
-    if (get().route === 'game' && route !== 'game' && current?.anchor !== null && current) get().updateGame(pause(current))
+    const state = get()
+    if (route === 'analysis' || route === 'game') {
+      const desk = state.desks[0]
+      const current = desk.tabs.find(tab => tab.id === desk.selected && tab.kind === route) ??
+        desk.tabs.findLast(tab => tab.kind === route && (tab.kind === 'analysis' || state.games.some(game => game.id === tab.gameId)))
+      if (current) { state.focusTab(current.id); return }
+      if (route === 'analysis') { state.addAnalysis({ fen: START, moves: [] }); return }
+      const game = state.games.find(row => row.id === state.active)
+      if (game) { state.runGame(game); return }
+    }
+    leaveGame(state)
     set({ route })
+    const desk = get().desks[0]
+    if (desk.recent[0] !== route) state.put('desks', { ...desk, recent: [route, ...desk.recent.filter(row => row !== route)].slice(0, 8) })
   },
   notify: (message, type = 'ok') => set({ notice: { message, type, key: Date.now() } }),
   put: (collection, item, snapshot = item) => {
@@ -75,10 +92,88 @@ export const useLab = create<Workspace>((set, get) => ({
   },
   patchSettings: patch => get().put('settings', { ...get().settings[0], ...patch }),
   runGame: game => {
-    const current = get().games.find(item => item.id === get().active)
-    if (current && current.id !== game.id && current.anchor !== null) get().updateGame(pause(current))
-    get().updateGame(game)
-    set({ active: game.id, route: 'game' })
+    const state = get()
+    const desk = state.desks[0]
+    if (state.games.find(row => row.id === game.id) !== game) state.updateGame({ ...game, guide: game.guide ?? state.settings[0].guide })
+    const existing = desk.tabs.find(tab => tab.kind === 'game' && tab.gameId === game.id)
+    if (existing) { state.focusTab(existing.id); return }
+    state.put('desks', addTab(desk, { id: game.id, kind: 'game', gameId: game.id,
+      title: game.title ?? (game.config.engine === 'maia' ? 'Партия · Maia' : 'Партия · Stockfish') }))
+    state.focusTab(game.id)
+  },
+  focusTab: id => {
+    const state = get()
+    const desk = state.desks[0]
+    const tab = desk.tabs.find(row => row.id === id)
+    if (!tab || tab.kind === 'game' && !state.games.some(game => game.id === tab.gameId)) return
+    if (tab.kind !== 'game' || tab.gameId !== state.active) leaveGame(state)
+    if (desk.selected !== id || desk.recent[0] !== tab.kind) state.put('desks', {
+      ...desk, selected: id, recent: [tab.kind, ...desk.recent.filter(route => route !== tab.kind)].slice(0, 8),
+    })
+    set(tab.kind === 'game' ? { active: tab.gameId, route: 'game' } : { analysis: tab.document, route: 'analysis' })
+  },
+  addAnalysis: (document, title) => {
+    const state = get()
+    const archived = state.games.find(game => game.id === document.gameId)
+    const id = crypto.randomUUID()
+    state.put('desks', addTab(state.desks[0], { id, kind: 'analysis', title: title ?? archived?.title ?? 'Анализ',
+      document: { ...document, branches: document.branches ?? archived?.pgn?.branches,
+        annotations: document.annotations ?? archived?.pgn?.notes } }))
+    state.focusTab(id)
+  },
+  removeTab: id => {
+    const state = get()
+    const desk = state.desks[0]
+    const tab = desk.tabs.find(row => row.id === id)
+    if (tab?.kind === 'game') {
+      const game = state.games.find(row => row.id === tab.gameId)
+      if (game?.anchor != null) state.updateGame(pause(game))
+    }
+    const next = closeTab(desk, id)
+    if (next === desk) return
+    state.put('desks', next)
+    if (desk.selected === id && (state.route === 'game' || state.route === 'analysis')) {
+      if (next.selected) state.focusTab(next.selected)
+      else set({ route: 'home' })
+    }
+  },
+  reopenTab: () => {
+    const state = get()
+    const tab = state.desks[0].closed.find(row => row.kind === 'analysis' || state.games.some(game => game.id === row.gameId))
+    if (!tab) return
+    state.put('desks', addTab(state.desks[0], tab))
+    state.focusTab(tab.id)
+  },
+  renameTab: (id, title) => {
+    const state = get()
+    const desk = state.desks[0]
+    const tab = desk.tabs.find(row => row.id === id)
+    const name = title.trim().slice(0, 80)
+    if (!tab || !name || tab.title === name) return
+    state.put('desks', { ...desk, tabs: desk.tabs.map(row => row.id === id ? { ...row, title: name } : row) })
+    if (tab.kind === 'game') {
+      const game = state.games.find(row => row.id === tab.gameId)
+      if (game) state.updateGame({ ...game, title: name })
+    }
+  },
+  duplicateTab: id => {
+    const state = get()
+    const tab = state.desks[0].tabs.find(row => row.id === id)
+    if (!tab) return
+    const title = tab.title + ' · копия'
+    const game = tab.kind === 'game' ? state.games.find(row => row.id === tab.gameId) : undefined
+    if (game) state.runGame(forkGame(game, game.plies.length, title, state.settings[0].guide))
+    if (tab.kind === 'analysis') state.addAnalysis(tab.document, title)
+  },
+  patchAnalysis: (id, patch) => {
+    const state = get()
+    const desk = state.desks[0]
+    const tab = desk.tabs.find(row => row.id === id)
+    if (tab?.kind !== 'analysis') return
+    const document = { ...tab.document, ...patch }
+    if (!Object.keys(patch).some(key => patch[key as keyof AnalysisDocument] !== tab.document[key as keyof AnalysisDocument])) return
+    state.put('desks', { ...desk, tabs: desk.tabs.map(row => row.id === id ? { ...tab, document } : row) })
+    if (desk.selected === id) set({ analysis: document })
   },
   updateGame: game => {
     const previous = get().games.find(record => record.id === game.id)
@@ -88,6 +183,12 @@ export const useLab = create<Workspace>((set, get) => ({
     get().put('games', game, game.anchor === null ? game : { ...pause(game), updated: game.updated })
   },
 }))
+
+function leaveGame(state: Workspace) {
+  if (state.route !== 'game' || state.settings[0].backgroundGames) return
+  const game = state.games.find(row => row.id === state.active)
+  if (game?.anchor != null) state.updateGame(pause(game))
+}
 
 export async function loadWorkspace() {
   try {
@@ -100,8 +201,15 @@ export async function loadWorkspace() {
       game: { ...defaultConfig, ...saved?.game, style: { ...defaultConfig.style, ...saved?.game?.style } },
       keys: { ...defaults.keys, ...saved?.keys }, look: { ...lookDefaults, ...saved?.look },
     }] })
-    const latest = useLab.getState().games.filter(g => !g.imported && !g.outcome).sort((a, b) => b.updated - a.updated)[0]
-    if (latest) useLab.setState({ active: latest.id })
+    const state = useLab.getState()
+    const desk = state.desks[0]
+    const exists = (tab: DeskTab) => tab.kind === 'analysis' || state.games.some(game => game.id === tab.gameId)
+    const tabs = desk.tabs.filter(exists)
+    const selected = tabs.find(tab => tab.id === desk.selected) ?? tabs.at(-1)
+    const latest = state.games.filter(g => !g.imported && !g.outcome).sort((a, b) => b.updated - a.updated)[0]
+    useLab.setState({ desks: [{ ...desk, tabs, selected: selected?.id ?? null, closed: desk.closed.filter(exists) }],
+      active: selected?.kind === 'game' ? selected.gameId : latest?.id ?? null,
+      analysis: selected?.kind === 'analysis' ? selected.document : null })
     if (isTauri()) useLab.setState({ engines: await invoke('engine_status') })
     useLab.setState({ ready: true, error: '' })
   } catch (error) {
@@ -124,6 +232,5 @@ export async function copyText(content: string) {
 }
 
 export function analyse(fen: string, moves: string[] = [], at?: number, gameId?: string) {
-  useLab.getState().go('analysis')
-  useLab.setState({ analysis: { fen, moves, at, gameId } })
+  useLab.getState().addAnalysis({ fen, moves, at, gameId })
 }

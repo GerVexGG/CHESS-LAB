@@ -2,6 +2,7 @@ import '@fontsource-variable/manrope'
 import '@fontsource/ibm-plex-mono/400.css'
 import './ui/style.css'
 import './ui/studio.css'
+import './ui/workspace.css'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -9,17 +10,18 @@ import { useShallow } from 'zustand/react/shallow'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
-  Activity, BarChart3, BookOpen, BrainCircuit, ChevronLeft, ChevronRight, CircleHelp, Crosshair,
+  Activity, BarChart3, BookOpen, BrainCircuit, ChevronRight, CircleHelp, Crosshair, GitCompare,
   Flag, FolderClock, LayoutGrid, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Square, Upload,
   Swords, Wrench, X, type LucideIcon,
 } from 'lucide-react'
 import { flush, loadWorkspace, useLab } from './core/store'
 import { pause } from './core/game'
-import { stopEngine } from './core/engine'
+import { stopAllEngines } from './core/engine'
+import { startGameRuntime } from './core/game-runtime'
 import type { Route } from './core/types'
 import { Dialog, en, IconButton, useHotkey } from './ui/common'
 import { Dashboard } from './features/Dashboard'
-import { GamePage, GameSetup, ImportGame } from './features/GamePage'
+import { GamePage, GameSetup } from './features/GamePage'
 import { AnalysisPage } from './features/AnalysisPage'
 import { OpeningsPage } from './features/OpeningsPage'
 import { EndgamesPage, TacticsPage } from './features/Training'
@@ -27,6 +29,9 @@ import { EditorPage } from './features/EditorPage'
 import { SettingsPage } from './features/SettingsPage'
 import { CoachPage, HistoryPage, StatsPage } from './features/Records'
 import { Commands } from './ui/Commands'
+import { DeskTabs } from './ui/DeskTabs'
+import { ImportPage } from './features/ImportPage'
+import { ComparePage } from './features/ComparePage'
 
 const mainNavigation: [Route, string, string, LucideIcon][] = [
   ['home', 'Обзор', 'Overview', LayoutGrid], ['game', 'Играть', 'Play', Swords], ['analysis', 'Анализ', 'Analysis', Activity],
@@ -36,17 +41,17 @@ const mainNavigation: [Route, string, string, LucideIcon][] = [
 const progressNavigation: [Route, string, string, LucideIcon][] = [
   ['coach', 'Тренер', 'Coach', BrainCircuit], ['history', 'История', 'History', FolderClock],
   ['stats', 'Статистика', 'Statistics', BarChart3],
+  ['import', 'Импорт', 'Import', Upload], ['compare', 'Сравнение', 'Compare', GitCompare],
 ]
 
 function App() {
-  const { settings, route, go, notice, ready, error, engines } = useLab(useShallow(s => ({
-    settings: s.settings, route: s.route, go: s.go, notice: s.notice, ready: s.ready, error: s.error, engines: s.engines,
+  const { settings, route, go, notice, ready, error, engines, recent } = useLab(useShallow(s => ({
+    settings: s.settings, route: s.route, go: s.go, notice: s.notice, ready: s.ready, error: s.error, engines: s.engines, recent: s.desks[0].recent,
   })))
   const config = settings[0]
   const native = isTauri()
   const [setup, setSetup] = useState<string | false>(false)
   const [help, setHelp] = useState(false)
-  const [importing, setImporting] = useState(false)
   const [commands, showCommands] = useState(false)
   const [focus, setFocus] = useState(false)
   const [hidden, setHidden] = useState(document.hidden)
@@ -77,10 +82,9 @@ function App() {
   const maximize = () => { if (native) void desktop().toggleMaximize() }
   const stop = async () => {
     const state = useLab.getState()
-    const game = state.games.find(game => game.id === state.active)
-    if (game && game.anchor !== null) state.updateGame(pause(game))
+    for (const game of state.games) if (game.anchor !== null) state.updateGame(pause(game))
+    stopAllEngines()
     try { await flush() } catch { return }
-    for (const channel of ['game', 'analysis', 'coach'] as const) stopEngine(channel)
     if (native) await desktop().destroy()
   }
   useHotkey(config.keys.fullscreen, full)
@@ -98,6 +102,7 @@ function App() {
     return () => { window.removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', visibility) }
   }, [])
   useEffect(() => { void loadWorkspace() }, [])
+  useEffect(startGameRuntime, [])
   useEffect(() => { document.documentElement.lang = config.language }, [config.language])
   useEffect(() => {
     if (!native) return
@@ -119,14 +124,16 @@ function App() {
   }
   const pages = {
     home: <Dashboard openSetup={openSetup} />, game: <GamePage openSetup={openSetup} focus={focus} concentrate={() => void concentrate()} />, analysis: <AnalysisPage playFrom={openSetup} />,
-    openings: <OpeningsPage playFrom={openSetup} />, tactics: <TacticsPage />, endgames: <EndgamesPage />,
+    openings: <OpeningsPage playFrom={openSetup} />, tactics: <TacticsPage playFrom={openSetup} />, endgames: <EndgamesPage playFrom={openSetup} />,
     editor: <EditorPage playFrom={openSetup} />, coach: <CoachPage />, history: <HistoryPage />, stats: <StatsPage />, settings: <SettingsPage />,
+    import: <ImportPage playFrom={openSetup} />, compare: <ComparePage playFrom={openSetup} />,
   }
-  return <div className={'app theme-' + theme + (config.sidebar ? '' : ' rail') + (look.compact ? ' compact' : '') + (focus ? ' concentration' : '') + (!duration ? ' reduced' : '')}
+  return <div className={'app theme-' + theme + ' backdrop-' + (look.backdrop ?? 'gradient') + (config.pinnedPanels ? '' : ' panels-unpinned') + (config.sidebar ? '' : ' rail') + (look.compact ? ' compact' : '') + (focus ? ' concentration' : '') + (!duration ? ' reduced' : '')}
     style={{
       '--accent': theme === 'Ivory' && config.accent === '#b6f75a' ? '#4c7116' : config.accent, '--panel': config.panel + 'px',
       '--glow': look.glow / 100, '--ambient': look.ambient / 100, '--opacity': look.opacity + '%', '--blur': look.blur + 'px',
       '--motion': duration, '--zoom': look.scale / 100, '--board-scale': config.boardScale / 100, '--custom-bg': look.background, '--custom-surface': look.surface,
+      '--wallpaper': 'url("' + (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(look.wallpaper ?? '') ? look.wallpaper : '') + '")',
       fontSize: (14 * look.scale / 100) + 'px',
     } as CSSProperties}>
     <header className="titlebar" data-tauri-drag-region onDoubleClick={maximize}>
@@ -151,14 +158,12 @@ function App() {
         <div className="sidebar-bottom">
           {nav([['settings', 'Настройки', 'Settings', Settings]])}
           <button className="nav-item" onClick={() => setHelp(true)} title={tr('Справка', 'Help')}><CircleHelp size={18} /><span>{tr('Справка', 'Help')}</span></button>
-          <button className="profile" onClick={() => go('settings')} title={config.name || 'Игрок'}>
-            <span className="avatar">{config.avatar ? <img src={config.avatar} alt="" /> : (config.name.trim()[0] || 'И').toUpperCase()}</span>
-            <span className="profile-name"><strong>{config.name || 'Игрок'}</strong><small>{tr('Локальный профиль', 'Local profile')}</small></span><ChevronLeft size={14} /></button>
         </div>
       </aside>
       <div className="main-region">
         <div className="app-strip"><span>{tr('Рабочая область', 'Workspace')} <ChevronRight size={13} /> <b>{[...mainNavigation, ...progressNavigation].find(item => item[0] === route)?.[config.language === 'en' ? 2 : 1] ?? tr('Настройки', 'Settings')}</b></span>
-          <div className="row"><button className="command-trigger" onClick={() => showCommands(true)}><Search size={14} /><span>{tr('Команды', 'Commands')}</span><kbd>Ctrl K</kbd></button><span className="app-status"><i className={activeEngineCount ? '' : 'idle'} /> {tr('Локальный режим', 'Local mode')}</span></div></div>
+          <div className="row"><button className="command-trigger" onClick={() => showCommands(true)}><Search size={14} /><span>{tr('Команды', 'Commands')}</span><kbd>Ctrl K</kbd></button></div></div>
+        {ready && !error && <DeskTabs newGame={openSetup} />}
         <motion.main id="main-content" key={route} className={'page-' + route} initial={{ opacity: duration ? .6 : 1 }} animate={{ opacity: 1 }} transition={{ duration: .24 * duration }}>
           {!ready ? <div className="launch-screen"><img src="/brand/mark.svg" alt="" /><strong>CHESS LAB</strong><div className="skeleton" role="status" aria-label={tr('Загрузка…', 'Loading…')} /></div> : error
             ? <div className="empty stack"><p className="error">{error}</p><button className="secondary" onClick={() => void loadWorkspace()}>{tr('Повторить', 'Retry')}</button></div>
@@ -169,17 +174,20 @@ function App() {
     {setup !== false && <GameSetup initialFen={setup} close={() => setSetup(false)} />}
     {commands && <Commands close={() => showCommands(false)} commands={[
       { label: 'Новая партия', run: () => openSetup(), icon: Plus, section: 'Действие' },
-      { label: 'Импорт FEN / PGN', run: () => setImporting(true), icon: Upload, section: 'Действие' },
+      { label: 'Импорт FEN / PGN', run: () => go('import'), icon: Upload, section: 'Действие' },
       { label: 'Полноэкранный режим', run: full, icon: Maximize, section: 'Окно' },
       ...[...mainNavigation, ...progressNavigation].map(([id, ru, english, icon]) => ({ label: tr(ru, english), icon, run: () => go(id), section: 'Раздел' })),
+      ...recent.flatMap(id => {
+        const entry = [...mainNavigation, ...progressNavigation].find(row => row[0] === id)
+        return entry ? [{ label: 'Недавно · ' + tr(entry[1], entry[2]), icon: entry[3], run: () => go(id), section: 'История переходов' }] : []
+      }),
       { label: 'Настройки', run: () => go('settings'), icon: Settings, section: 'Раздел' },
       { label: 'Справка', run: () => setHelp(true), icon: CircleHelp, section: 'Раздел' },
     ]} />}
-    {importing && <ImportGame close={() => setImporting(false)} openSetup={openSetup} />}
     {help && <Dialog title={tr('О CHESS LAB', 'About CHESS LAB')} close={() => setHelp(false)}><div className="modal-body stack">
-      <div className="help-brand"><img src="/brand/mark.svg" alt="" /><div><strong>CHESS LAB 1.1</strong><p className="muted">{tr('Локальная шахматная студия', 'Local chess studio')}</p></div></div>
+      <div className="help-brand"><img src="/brand/mark.svg" alt="" /><div><strong>CHESS LAB 1.2</strong><p className="muted">{tr('Шахматная студия', 'Chess studio')}</p></div></div>
       <div className="tag">{activeEngineCount}/2 {tr('движка доступны', 'engines available')}</div>
-      <button className="secondary" onClick={() => { setHelp(false); setImporting(true) }}>{tr('Импорт FEN / PGN', 'Import FEN / PGN')}</button>
+      <button className="secondary" onClick={() => { setHelp(false); go('import') }}>{tr('Импорт FEN / PGN', 'Import FEN / PGN')}</button>
       <div className="help-keys"><kbd>Ctrl K</kbd> Команды <kbd>F11</kbd> Экран <kbd>F</kbd> Перевернуть доску</div>
       <p className="small muted">Stockfish · Maia Chess · Lichess</p>
     </div></Dialog>}

@@ -1,6 +1,7 @@
 import { Chess, type Color } from 'chess.js'
 import { automaticOutcome, canMateOnFlag, opposite, play, replay, START, validatePosition } from './chess'
-import type { Clock, Game, GameConfig, Style } from './types'
+import type { Clock, Game, GameConfig, MoveSource, Style } from './types'
+export { parsePgn } from './pgn'
 
 const neutral: Style = { aggression: 50, exchange: 50, sacrifice: 50, openness: 50, risk: 28, mistakes: 0, speed: 50 }
 export const profiles: Record<string, {elo: number; style: Style}> = {
@@ -62,7 +63,7 @@ export function flag(game: Game, now: number): Game {
     ? { winner, reason: 'Время истекло' } : { reason: 'Время истекло, мат невозможен' } }
 }
 
-export function moveGame(game: Game, uci: string, now = Date.now()): Game {
+export function moveGame(game: Game, uci: string, now = Date.now(), source?: MoveSource): Game {
   if (game.outcome || game.paused) return game
   const checked = flag(game, now)
   if (checked.outcome) return checked
@@ -73,21 +74,22 @@ export function moveGame(game: Game, uci: string, now = Date.now()): Game {
   const spent = game.anchor === null ? 0 : Math.max(0, now - game.anchor)
   const next = game.config.minutes ? { ...clock, [side]: clock[side] + game.config.increment * 1000 } : clock
   const outcome = automaticOutcome(board)
-  return { ...game, plies: [...game.plies, { uci, clock: next, spent: (game.turnElapsed ?? 0) + spent }], future: [], clock: next, turnElapsed: 0,
+  return { ...game, plies: [...game.plies, { uci, clock: next, spent: (game.turnElapsed ?? 0) + spent, source }], future: [], clock: next, turnElapsed: 0,
+    manualTurn: false, unrated: game.unrated || source === 'override' || source === 'expedited' || undefined,
     updated: now, elapsed: game.elapsed + spent, anchor: outcome ? null : now, paused: Boolean(outcome), outcome }
 }
 
-export function stepGame(game: Game, direction: -1 | 1, now = Date.now()): Game {
+export function stepGame(game: Game, direction: -1 | 1, now = Date.now(), amount?: number): Game {
   let plies = [...game.plies]
   let future = [...game.future]
   if (direction === -1) {
-    const count = gameBoard(game).turn() === game.config.player ? 2 : 1
+    const count = amount ?? (gameBoard(game).turn() === game.config.player ? 2 : 1)
     future = [...plies.splice(Math.max(0, plies.length - count)), ...future]
   } else {
-    plies = [...plies, ...future.splice(0, Math.min(2, future.length))]
+    plies = [...plies, ...future.splice(0, Math.min(amount ?? 2, future.length))]
   }
   const outcome = automaticOutcome(replay(game.fen, plies.map(p => p.uci)))
-  return { ...game, plies, future, outcome, paused: true, anchor: null, turnElapsed: 0,
+  return { ...game, plies, future, outcome, paused: true, anchor: null, turnElapsed: 0, manualTurn: false, viewPly: null,
     clock: plies.at(-1)?.clock ?? clockStart(game.config), elapsed: plies.reduce((sum, ply) => sum + ply.spent, 0), updated: now }
 }
 
@@ -97,35 +99,21 @@ export function formatClock(ms: number) {
 }
 
 export function gamePgn(game: Game) {
+  if (game.imported && game.pgn) return game.pgn.original
   const board = gameBoard(game)
   const header = { ...game.headers }
   delete header.FEN
   delete header.SetUp
   const tag = (text: string) => text.replace(/[\r\n"\\]/g, ' ')
   board.setHeader('Event', tag(header.Event ?? 'CHESS LAB'))
-  board.setHeader('White', tag(header.White ?? (game.config.player === 'w' ? 'Игрок' : game.config.engine)))
-  board.setHeader('Black', tag(header.Black ?? (game.config.player === 'b' ? 'Игрок' : game.config.engine)))
+  const side = (color: Color) => {
+    if (game.mode === 'manual' || game.mode !== 'engines' && game.config.player === color) return 'Вы'
+    const engine = game.mode === 'engines' && color === 'b' ? game.config.blackEngine ?? game.config.engine : game.config.engine
+    return engine === 'maia' ? 'Maia Chess' : 'Stockfish'
+  }
+  board.setHeader('White', tag(header.White ?? side('w')))
+  board.setHeader('Black', tag(header.Black ?? side('b')))
   for (const [key, value] of Object.entries(header)) if (/^\w+$/.test(key) && key !== 'Result') board.setHeader(key, tag(value))
   board.setHeader('Result', game.outcome ? game.outcome.winner === 'w' ? '1-0' : game.outcome.winner === 'b' ? '0-1' : '1/2-1/2' : '*')
   return board.pgn({ maxWidth: 90 })
-}
-
-export function parsePgn(text: string): Game[] {
-  if (!text.trim()) throw new Error('Файл PGN пуст.')
-  const chunks = text.trim().split(/\r?\n\s*\r?\n(?=\[\w+\s+")/)
-  return chunks.map(chunk => {
-    const board = new Chess()
-    try { board.loadPgn(chunk) } catch (error) {
-      const move = String(error).match(/Invalid move[^:]*:\s*(.+)$/)?.[1]
-      throw new Error(move ? 'Недопустимый ход в PGN: ' + move : 'Не удалось прочитать PGN. Проверьте текст партии и заголовки.')
-    }
-    const history = board.history({ verbose: true })
-    const headers = board.getHeaders()
-    const game = newGame({ ...defaultConfig, minutes: 0 }, history[0]?.before ?? board.fen())
-    const end = headers.Result
-    const outcome = automaticOutcome(board) ?? (end && end !== '*' ? {
-      winner: end === '1-0' ? 'w' as const : end === '0-1' ? 'b' as const : undefined, reason: 'Результат PGN',
-    } : undefined)
-    return { ...game, headers, imported: true, outcome, plies: history.map(m => ({ uci: m.lan, spent: 0, clock: game.clock })) }
-  })
 }

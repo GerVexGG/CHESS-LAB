@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronRight, Crosshair, Flag, History, Lightbulb, RotateCcw, SkipForward, Timer } from 'lucide-react'
 import { type Color } from 'chess.js'
-import { automaticOutcome, opposite, play, replay, sideName } from '../core/chess'
+import { automaticOutcome, replay, sideName } from '../core/chess'
 import { engineSearch, stopEngine } from '../core/engine'
 import { formatClock } from '../core/game'
 import { seriesRating, themes } from '../core/study'
 import type { Puzzle } from '../core/types'
 import { analyse, useLab } from '../core/store'
 import { sound } from '../ui/sound'
-import { Board, Empty, Field, IconButton, PageHeader, Toggle, useCorpus, useFlip } from '../ui/common'
+import { Board, BoardNav, Dialog, Empty, Field, IconButton, PageHeader, Toggle, useCorpus, useFlip } from '../ui/common'
+import { moveReasons } from '../core/position-report'
+import { SplitGrip } from '../ui/SplitGrip'
 
-export function TacticsPage() {
+export function TacticsPage({ playFrom }: { playFrom: (fen: string) => void }) {
   const { data, error } = useCorpus('puzzles')
   const { attempts, puzzleId, puzzleTheme } = useLab()
   const [theme, setTheme] = useState(puzzleTheme ?? 'mixed')
@@ -55,21 +57,24 @@ export function TacticsPage() {
     </div>
     {error ? <Empty>{error}</Empty> : !chosen ? <Empty>{data.length ? 'Нет задач с такими фильтрами.' : 'Открываем локальную базу…'}</Empty>
       : <PuzzleBoard key={chosen.id + ':' + round} puzzle={chosen} timer={seconds} count={list.length} rating={attempts.length ? rating : undefined}
-        series={series} next={next} restart={() => setRound(n => n + 1)} onWin={() => setSeries(n => n + 1)} onFail={() => setSeries(0)} />}
-    {showHistory && <section className="panel stack below"><h2>История попыток</h2>
-      {attempts.slice(0, 60).map(a => <button className="record-link" key={a.id} onClick={() => { select(a.puzzleId); setRound(n => n + 1) }}>
+        series={series} next={next} restart={() => setRound(n => n + 1)} onWin={() => setSeries(n => n + 1)} onFail={() => setSeries(0)} playFrom={playFrom} />}
+    {showHistory && <Dialog title="История попыток" close={() => setShowHistory(false)}><div className="modal-body stack">
+      {attempts.slice(0, 60).map(a => <button className="record-link" key={a.id} onClick={() => { select(a.puzzleId); setRound(n => n + 1); setShowHistory(false) }}>
         <span>{themes[a.themes.find(theme => themes[theme]) ?? ''] ?? a.puzzleId}</span><small>{a.success ? 'Решена' : 'Ошибка'}{a.hinted ? ' · с подсказкой' : ''} · {a.seconds} с · {a.rating}</small><ChevronRight size={16} /></button>)}
-      {!attempts.length && <Empty>Попыток ещё нет.</Empty>}</section>}
+      {!attempts.length && <Empty>Попыток ещё нет.</Empty>}</div></Dialog>}
   </>
 }
 
-function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWin, onFail }: {
+function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWin, onFail, playFrom }: {
   puzzle: Puzzle; timer: number; count: number; rating?: number; series: number; next: () => void; restart: () => void; onWin: () => void; onFail: () => void
+  playFrom: (fen: string) => void
 }) {
   const [cursor, setCursor] = useState(1)
   const [status, setStatus] = useState<'active' | 'solved' | 'expired' | 'revealed'>('active')
   const [note, setNote] = useState('')
   const [hint, showHint] = useState(false)
+  const [lastTry, setLastTry] = useState<{ at: number; uci: string; correct: boolean }>()
+  const conceal = useLab(state => state.settings[0].concealThemes)
   const [now, setNow] = useState(Date.now())
   const [started] = useState(Date.now())
   const lastFailure = useRef(false)
@@ -101,33 +106,51 @@ function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWi
     return () => clearInterval(interval)
   }, [timer, started, status])
   const expected = puzzle.moves[cursor]
+  const reviewing = status === 'solved' || status === 'revealed'
+  const detail = useMemo(() => (reviewing || hint) && expected ? moveReasons(board, expected) : undefined, [reviewing, hint, board, expected])
+  const arrow = (uci: string, color: string) => ({ startSquare: uci.slice(0, 2), endSquare: uci.slice(2, 4), color })
   return <div className="workspace tactics-workspace">
     <div className="board-column">
       <div className="player-line"><span className="section-icon cyan"><Crosshair size={16} /></span><div><strong>{sideName(side)} ходят</strong><small>Lichess · {puzzle.id}</small></div>
         {timer > 0 && <time className="mono">{formatClock(left)}</time>}</div>
       <Board fen={board.fen()} flip={flip} last={puzzle.moves[cursor - 1]} canMove={status === 'active'} playMove={uci => {
         if (timer && Date.now() - started >= timer * 1000) return false
-        if (uci !== expected) { record(false); setNote('Попробуйте другой ход. Позиция не изменилась.'); return false }
+        if (uci !== expected) {
+          record(false); setLastTry({ at: cursor, uci, correct: false })
+          setNote('Этот ход не совпадает с решением. Можно проверить его в анализе.')
+          return false
+        }
         const next = Math.min(cursor + 2, puzzle.moves.length)
+        setLastTry({ at: cursor, uci, correct: true })
         setCursor(next); setNote(''); showHint(false)
         if (next >= puzzle.moves.length) { setStatus('solved'); record(true) }
         return true
-      }} arrows={hint && expected ? [{ startSquare: expected.slice(0, 2), endSquare: expected.slice(2, 4), color: '#d4ec80' }] : []} />
-      <div className="board-nav"><span className="muted small">{puzzle.rating} · {count.toLocaleString()} задач в подборке</span><IconButton title="Перевернуть доску" action={turn}>⇅</IconButton></div>
+      }} arrows={[
+        ...(detail && expected ? [arrow(expected, '#9fd651')] : []),
+        ...(lastTry && (lastTry.correct && !reviewing || lastTry.at === cursor) ?
+          [arrow(lastTry.uci, lastTry.correct ? '#9fd651' : '#ef6e70')] : []),
+      ]} />
+      {reviewing ? <BoardNav current={cursor} last={puzzle.moves.length} navigate={setCursor} flip={turn} /> :
+        <div className="board-nav"><span className="muted small">{puzzle.rating} · {count.toLocaleString()} задач в подборке</span><IconButton title="Перевернуть доску" action={turn}>⇅</IconButton></div>}
     </div>
+    <SplitGrip />
     <div className="panel stack tactics-console">
       <div className="row between"><h2>Упражнение</h2><span className="tag green">{puzzle.rating}</span></div>
-      <div className="row wrap">{puzzle.themes.filter(theme => themes[theme]).slice(0, 6).map(theme => <span className="tag" key={theme}>{themes[theme]}</span>)}</div>
+      {(!conceal || status !== 'active') && <div className="row wrap">{puzzle.themes.filter(theme => themes[theme]).slice(0, 6).map(theme => <span className="tag" key={theme}>{themes[theme]}</span>)}</div>}
       <div className="metrics-row streak-metrics"><div><strong>{rating ?? '—'}</strong><small>Рейтинг задач</small></div><div><strong>{series}</strong><small>Серия решений</small></div></div>
-      {status === 'solved' && <div className="positive row exercise-feedback"><Check size={18} /> Задача решена</div>}
+      {status === 'solved' && <div className="positive row exercise-feedback exercise-success"><Check size={18} /> Задача решена</div>}
       {note && <p className="muted exercise-feedback">{note}</p>}
+      {detail && <div className="subsection stack"><h3>{detail.move.san}</h3>{detail.lines.map(line => <p className="small" key={line}>{line}</p>)}</div>}
+      {lastTry && !lastTry.correct && <button className="text-button" onClick={() =>
+        analyse(puzzle.fen, [...puzzle.moves.slice(0, lastTry.at), lastTry.uci])}>Проверить мой ход в анализе</button>}
       <button className="primary" onClick={next}><SkipForward size={16} /> Следующая задача</button>
       <button className="secondary" disabled={!expected || status !== 'active'} onClick={() => { showHint(true); usedHint.current = true }}><Lightbulb size={17} /> Подсказка</button>
       <button className="secondary" onClick={restart}><RotateCcw size={16} /> Повторить</button>
       {status !== 'solved' && status !== 'revealed' && <button className="text-button" onClick={() => {
-        record(false); setCursor(puzzle.moves.length); setStatus('revealed'); setNote('Разберите решение в лаборатории.')
+        record(false); setCursor(1); setStatus('revealed'); setNote('Переключайте полуходы под доской, чтобы разобрать решение по шагам.')
       }}>Показать решение</button>}
       <button className="text-button" onClick={() => analyse(puzzle.fen, puzzle.moves.slice(0, cursor))}>Открыть в анализе <ChevronRight size={15} /></button>
+      <button className="text-button" onClick={() => playFrom(board.fen())}>Играть из позиции <ChevronRight size={15} /></button>
     </div>
   </div>
 }
@@ -144,7 +167,7 @@ export const endgameLessons = [
   { id: 'hold', name: 'Практика защиты', goal: 'Сохраните ладью и избегайте мата 18 ходов или добейтесь ничьей.', fen: '8/8/8/8/3k4/5r2/4p3/R5K1 w - - 0 1', turns: 18, outcome: 'hold' },
 ]
 
-export function EndgamesPage() {
+export function EndgamesPage({ playFrom }: { playFrom: (fen: string) => void }) {
   const [id, choose] = useState('queen')
   const [round, replayLesson] = useState(0)
   const lesson = endgameLessons.find(item => item.id === id)!
@@ -155,20 +178,23 @@ export function EndgamesPage() {
   </PageHeader>
     <div className="filter-bar"><Field label="Упражнение"><select value={id} onChange={e => choose(e.target.value)}>{endgameLessons.map(o => <option value={o.id} key={o.id}>{o.name}</option>)}</select></Field>
       <button className="secondary" onClick={() => replayLesson(n => n + 1)}><RotateCcw size={16} /> Начать заново</button></div>
-    <Endgame key={id + ':' + round} lesson={lesson} />
+    <Endgame key={id + ':' + round} lesson={lesson} playFrom={playFrom} />
   </>
 }
 
-function Endgame({ lesson }: { lesson: typeof endgameLessons[number] }) {
+function Endgame({ lesson, playFrom }: { lesson: typeof endgameLessons[number]; playFrom: (fen: string) => void }) {
   const [moves, setMoves] = useState<string[]>([])
   const [ended, setEnded] = useState<string>()
   const [failure, fail] = useState('')
   const [hint, setHint] = useState('')
   const [retry, setRetry] = useState(0)
+  const [cursor, setCursor] = useState<number>()
   const [flip, turn] = useFlip()
   const stockfish = useLab(state => state.engines[0])
   const syzygy = useLab(state => state.settings[0].syzygy)
   const board = useMemo(() => replay(lesson.fen, moves), [lesson, moves])
+  const viewed = useMemo(() => cursor == null ? board : replay(lesson.fen, moves.slice(0, cursor)), [board, lesson, moves, cursor])
+  const hintDetail = hint && cursor == null ? moveReasons(board, hint) : undefined
   const opponent = board.turn() === 'b'
   const update = (uci: string) => {
     const child = replay(board.fen(), [uci])
@@ -197,9 +223,10 @@ function Endgame({ lesson }: { lesson: typeof endgameLessons[number] }) {
     return () => { active = false; stopEngine('game') }
   }, [moves, opponent, ended, stockfish, retry])
   return <div className="workspace endgame-workspace">
-    <div className="board-column"><Board fen={board.fen()} flip={flip} last={moves.at(-1)} canMove={stockfish && !ended && !opponent} playMove={update}
-      arrows={hint ? [{ startSquare: hint.slice(0, 2), endSquare: hint.slice(2, 4), color: '#bdee79' }] : []} />
-      <div className="board-nav"><span className="mono muted">{Math.ceil(moves.length / 2)} / {lesson.turns}</span><IconButton title="Перевернуть доску" action={turn}>⇅</IconButton></div></div>
+    <div className="board-column"><Board fen={viewed.fen()} flip={flip} last={moves[(cursor ?? moves.length) - 1]} canMove={stockfish && !ended && !opponent && cursor == null} playMove={update}
+      arrows={hintDetail ? [{ startSquare: hint.slice(0, 2), endSquare: hint.slice(2, 4), color: '#bdee79' }] : []} />
+      <BoardNav current={cursor ?? moves.length} last={moves.length} navigate={at => setCursor(at === moves.length ? undefined : at)} flip={turn} /></div>
+    <SplitGrip />
     <div className="panel stack"><div className="section-icon"><Flag size={18} /></div><h2>{lesson.name}</h2><p className="muted">{lesson.goal}</p>
       <p className="row small"><Timer size={15} /> До {lesson.turns} ходов</p>
       <span className="tag">{syzygy ? 'Настроен путь к Syzygy' : 'Оценка движком · Syzygy не подключены'}</span>
@@ -209,7 +236,9 @@ function Endgame({ lesson }: { lesson: typeof endgameLessons[number] }) {
       <button className="secondary" disabled={!stockfish || opponent || Boolean(ended)} onClick={() => void engineSearch('coach', {
         fen: lesson.fen, moves, depth: 16, timeMs: 430, multiPv: 1,
       }).then(result => setHint(result.bestMove ?? '')).catch(err => fail(String(err)))}><Lightbulb size={17} /> Подсказка</button>
-      <button className="text-button" onClick={() => analyse(lesson.fen, moves)}>Разобрать в лаборатории <ChevronRight size={16} /></button>
+      {hintDetail && <div className="subsection stack"><h3>{hintDetail.move.san}</h3>{hintDetail.lines.map(line => <p className="small" key={line}>{line}</p>)}</div>}
+      <button className="text-button" onClick={() => analyse(lesson.fen, moves, cursor)}>Разобрать в лаборатории <ChevronRight size={16} /></button>
+      <button className="text-button" onClick={() => playFrom(viewed.fen())}>Играть из позиции <ChevronRight size={15} /></button>
     </div>
   </div>
 }

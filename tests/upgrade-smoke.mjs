@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 
-// Run against a portable staging folder containing a copy of the 1.0 smoke-test database.
+// Run against a portable staging folder containing a copy of the previous release database.
 const exe = resolve(process.argv[2])
 const endpoint = 'http://127.0.0.1:9334'
 const processHandle = spawn(exe, [], { cwd: dirname(exe), windowsHide: true, stdio: 'ignore', env: {
@@ -25,14 +25,18 @@ try {
   assert.ok(page)
   page.setDefaultTimeout(10000)
   await page.reload()
-  await page.locator('.dashboard-header h1').waitFor()
-  await page.getByText('С возвращением, Тестовый профиль', { exact: true }).waitFor()
+  await page.locator('.dashboard-header h1').waitFor().catch(async error => {
+    console.error('Startup:', (await page.locator('body').innerText({ timeout: 2500 }).catch(() => '')).slice(0, 600))
+    throw error
+  })
+  assert.equal(await page.getByText('С возвращением, Тестовый профиль', { exact: true }).count(), 0)
   await page.getByRole('button', { name: 'Продолжить партию', exact: true }).click()
   await page.locator('.moves-grid button').first().waitFor()
   await page.locator('.sidebar').getByRole('button', { name: 'Редактор', exact: true }).click()
+  await page.getByRole('tab', { name: 'Сохранённые' }).click()
   await page.getByRole('button', { name: 'Проверка SQLite', exact: true }).waitFor()
   await page.locator('.sidebar').getByRole('button', { name: 'Настройки', exact: true }).click()
-  assert.equal(await page.getByLabel('Имя', { exact: true }).inputValue(), 'Тестовый профиль')
+  assert.equal(await page.getByLabel('Имя', { exact: true }).count(), 0)
   await page.getByRole('button', { name: 'Оформление', exact: true }).click()
   await page.getByRole('button', { name: 'Aurora', exact: true }).click()
   await page.locator('.theme-Aurora').waitFor()
@@ -42,7 +46,7 @@ try {
   await exited
   clearTimeout(timeout)
   assert.equal(processHandle.exitCode, 0)
-  console.log('CHESS LAB 1.0 profile, saved game and position opened successfully. New theme preference saved.')
+  console.log('Saved game and position opened from the previous database. New theme preference saved.')
 } finally {
   await browser?.close().catch(() => undefined)
   if (processHandle.exitCode === null) processHandle.kill()

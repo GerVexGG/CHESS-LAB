@@ -4,8 +4,9 @@ import { opposite, play, replay, START, values } from './chess'
 import { clockAt } from './game'
 import type { EngineId, EngineLine, EngineResult, Game, GameConfig } from './types'
 import { useLab } from './store'
+import { engineFor } from './workbench'
 
-type Channel = 'game' | 'analysis' | 'coach'
+type Channel = 'game' | 'analysis' | 'coach' | 'compare-left' | 'compare-right' | `game:${string}`
 type Request = {
   engine: EngineId; fen: string; moves: string[]; depth: number; timeMs: number; multiPv: number;
   threads: number; hash: number; elo?: number; skill?: number; roots?: string[]; syzygy?: string;
@@ -43,6 +44,16 @@ export function stopEngine(channel: Channel) {
     jobs.delete(channel)
     void invoke('cancel_engine', { channel, token }).catch(console.error)
   }
+}
+
+export function stopAllEngines() {
+  for (const channel of jobs.keys()) stopEngine(channel)
+}
+
+export async function expediteEngine(channel: Channel) {
+  const token = jobs.get(channel)
+  if (!token || !isTauri()) return false
+  return invoke<boolean>('expedite_engine', { channel, token }).catch(() => false)
 }
 
 export function score(line: EngineLine) {
@@ -96,24 +107,29 @@ const repertoires: Record<string, string[][]> = {
   sicilian: [['e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4', 'f3d4', 'g8f6']],
 }
 
-export async function opponentMove(game: Game) {
+export async function opponentMove(game: Game, channel: Channel = 'game', background = false, immediate = false, expedited = () => immediate) {
   const { config } = game
   const moves = game.plies.map(step => step.uci)
-  const { engine, depth, threads, hash, elo, style, max } = config
+  const { depth, threads, hash, elo, style, max } = config
   const board = replay(game.fen, moves)
+  const engine = engineFor(game, board.turn())
+  const model = Math.min(1900, Math.max(1100, 1100 + Math.round((elo - 1100) / 200) * 200))
   const budget = Math.round(config.think * (max || engine === 'maia' ? 1 : 1.5 - style.speed / 100))
   const remaining = config.minutes ? clockAt(game, board.turn(), Date.now())[board.turn()] : 30_000
   const timeMs = Math.max(40, Math.min(30_000, budget, Math.floor(remaining - 220)))
-  if (!max && engine === 'stockfish' && game.fen === START) {
+  if (!immediate && !max && engine === 'stockfish' && game.fen === START) {
     const lines = repertoires[config.repertoire] ?? []
     const recipe = lines.find(line => moves.length < line.length && moves.every((move, index) => move === line[index]))
     if (recipe) return recipe[moves.length]
   }
-  const styled = !max && engine === 'stockfish'
-  const result = await engineSearch('game', {
-    engine, fen: game.fen, moves, depth, timeMs, multiPv: styled ? 6 : 1, threads, hash,
-    elo: engine === 'maia' || styled && elo >= 1320 ? elo : undefined,
+  const styled = !max && !immediate && engine === 'stockfish'
+  const result = await engineSearch(channel, {
+    engine, fen: game.fen, moves, depth: background ? Math.min(depth, 12) : depth,
+    timeMs: immediate ? Math.min(timeMs, 100) : background ? Math.min(timeMs, 300) : timeMs,
+    multiPv: styled ? 6 : 1, threads: background ? 1 : threads, hash: background ? 16 : hash,
+    elo: engine === 'maia' ? model : styled && elo >= 1320 ? elo : undefined,
     skill: styled && elo < 1320 ? Math.round(Math.max(0, (elo - 900) / 105)) : undefined,
   }, false)
+  if (expedited()) return result.lines[0]?.pv[0] ?? result.bestMove
   return styled ? chooseStyleMove(board, result.lines, config, result.bestMove) ?? result.bestMove : result.bestMove
 }

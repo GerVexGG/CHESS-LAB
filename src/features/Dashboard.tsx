@@ -37,7 +37,7 @@ function DailyBoard({ puzzle }: { puzzle: Puzzle }) {
 
 export function Dashboard({ openSetup }: { openSetup: () => void }) {
   const { games, reviews, active, settings, openings, go } = useLab()
-  const { language, name } = settings[0]
+  const { language, concealThemes } = settings[0]
   const t = (ru: string, english: string) => en(language, ru, english)
   const { data: puzzles } = useCorpus('puzzles')
   const { data: book } = useCorpus('openings')
@@ -58,7 +58,6 @@ export function Dashboard({ openSetup }: { openSetup: () => void }) {
     <header className="dashboard-header studio-hero">
       <div className="hero-art" aria-hidden="true" />
       <div className="hero-content">
-        <p>{name && name !== 'Игрок' ? t('С возвращением, ', 'Welcome back, ') + name : t('Добро пожаловать в', 'Welcome to')}</p>
         <h1>CHESS <em>LAB</em></h1>
         <div className="hero-actions">
           <button className="primary" onClick={() => openSetup()}><Play size={16} fill="currentColor" />{t('Новая партия', 'New game')}</button>
@@ -74,7 +73,7 @@ export function Dashboard({ openSetup }: { openSetup: () => void }) {
         <div className="row between"><h2><Crosshair size={17} />{t('Задача дня', 'Daily puzzle')}</h2></div>
         <div className="daily-module-body">
           {daily ? <DailyBoard puzzle={daily} key={daily.id} /> : <div className="skeleton daily-skeleton" aria-label="Загрузка задачи" />}
-          <div><strong>{daily ? themes[daily.themes.find(theme => themes[theme]) ?? ''] ?? t('Тактика', 'Tactics') : 'Lichess'}</strong>
+          <div><strong>{daily ? (!concealThemes && themes[daily.themes.find(theme => themes[theme]) ?? '']) || t('Тактика', 'Tactics') : 'Lichess'}</strong>
             <p className="muted small">{daily ? t('Сложность ', 'Rating ') + daily.rating : t('Локальные задачи', 'Local puzzles')}</p>
             <button className="secondary" onClick={launchDaily}>{t('Решать', 'Solve')}<ArrowRight size={14} /></button></div>
         </div>

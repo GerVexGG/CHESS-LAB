@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { isTauri, invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
-import { FolderOpen, Monitor, Palette, Search, SlidersHorizontal, UserRound, Volume2 } from 'lucide-react'
+import { FolderOpen, Monitor, Palette, Search, SlidersHorizontal, Volume2 } from 'lucide-react'
 import { defaults, useLab } from '../core/store'
 import { guideLabels } from './GamePage'
 import { Field, NumberField, PageHeader, Piece, Toggle, en } from '../ui/common'
@@ -10,11 +10,10 @@ import { boardThemes, pieceSets, soundEvents, themes, type Appearance, type Soun
 import { sound } from '../ui/sound'
 
 const categories = [
-  ['profile', UserRound, 'Профиль', 'Profile', 'имя аватар язык'],
-  ['appearance', Palette, 'Оформление', 'Appearance', 'тема цвета accent эффекты прозрачность размытие масштаб анимация свечение ivory emerald custom'],
+  ['appearance', Palette, 'Оформление', 'Appearance', 'язык фон тема цвета accent эффекты прозрачность размытие масштаб анимация свечение ivory emerald custom'],
   ['board', Monitor, 'Доска и фигуры', 'Board and pieces', 'координаты ходы панели меню перетаскивание royal modern classic neo minimal walnut midnight'],
   ['audio', Volume2, 'Звук и клавиши', 'Sound and keys', 'громкость хоткеи полноэкранный f11 пауза звук'],
-  ['guide', SlidersHorizontal, 'Помощник', 'Assistant', 'подсказки стрелки оценка лучший ход'],
+  ['guide', SlidersHorizontal, 'Помощник', 'Assistant', 'подсказки стрелки оценка лучший ход тема задачи фоновые партии'],
   ['data', FolderOpen, 'Данные и движки', 'Data and engines', 'sqlite syzygy stockfish maia папка'],
 ] as const
 
@@ -23,7 +22,7 @@ export function SettingsPage() {
   const patch = useLab(state => state.patchSettings)
   const engines = useLab(state => state.engines)
   const [path, setPath] = useState('')
-  const [category, setCategory] = useState('profile')
+  const [category, setCategory] = useState('appearance')
   const [query, setQuery] = useState('')
   const t = (ru: string, english: string) => en(settings.language, ru, english)
   useEffect(() => { if (isTauri()) void invoke<string>('local_path').then(setPath).catch(() => undefined) }, [])
@@ -47,18 +46,22 @@ export function SettingsPage() {
         {matches.length === 0 && <p className="muted small">Настройки не найдены</p>}
       </aside>
       <div className="settings-sections">
-      <section hidden={!visible('profile')} className="panel stack"><h2><UserRound size={18} /> {t('Профиль', 'Profile')}</h2>
-        <Field label={t('Имя', 'Name')}><input value={settings.name} maxLength={35} onChange={e => update('name', e.target.value)} /></Field>
-        <Field label={t('Аватар (PNG, JPEG или WebP)', 'Avatar (PNG, JPEG or WebP)')}><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
-          const file = e.target.files?.[0]
-          if (!file) return
-          if (file.size > 850_000) { useLab.getState().notify('Размер файла превышает 850 КБ.', 'error'); return }
-          const reader = new FileReader(); reader.onload = () => update('avatar', String(reader.result)); reader.readAsDataURL(file)
-        }} /></Field>
-        {settings.avatar && <button className="text-button" onClick={() => update('avatar', '')}>{t('Убрать аватар', 'Remove avatar')}</button>}
-        <Field label={t('Язык интерфейса', 'Interface language')}><select value={settings.language} onChange={e => update('language', e.target.value as Settings['language'])}>
-          <option value="ru">Русский</option><option value="en">English (partial)</option></select></Field></section>
       <section hidden={!visible('appearance')} className="panel stack"><h2><Palette size={18} /> {t('Оформление', 'Appearance')}</h2>
+        <Field label={t('Язык интерфейса', 'Interface language')}><select value={settings.language} onChange={e => update('language', e.target.value as Settings['language'])}>
+          <option value="ru">Русский</option><option value="en">English (partial)</option></select></Field>
+        <Field label="Фон рабочего пространства"><select value={look.backdrop} onChange={e => updateLook('backdrop', e.target.value as Appearance['backdrop'])}>
+          <option value="static">Статичный</option><option value="gradient">Градиентный</option><option value="animated">Анимированный</option><option value="custom">Пользовательский</option>
+        </select></Field>
+        {look.backdrop === 'custom' && <Field label="Изображение фона"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
+          const file = event.target.files?.[0]
+          if (!file) return
+          if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1_200_000) {
+            useLab.getState().notify('Выберите PNG, JPEG или WebP до 1,2 МБ.', 'error'); return
+          }
+          const reader = new FileReader()
+          reader.onload = () => patch({ look: { ...useLab.getState().settings[0].look, wallpaper: String(reader.result) } })
+          reader.readAsDataURL(file)
+        }} /></Field>}
         <div className="theme-picker">{themes.map(id => <button key={id} className={'theme-swatch swatch-' + id} aria-pressed={theme === id} onClick={() => update('theme', id)}>
           <span><i /><i /><i /></span><strong>{id}</strong></button>)}</div>
         <div className="row wrap accent-picker">{['#b6f75a', '#2dd4bf', '#8b5cf6', '#e89b65', '#6caaff', '#fb8cab'].map(color =>
@@ -111,6 +114,9 @@ export function SettingsPage() {
           }} /></Field>)}
         <button className="text-button" onClick={() => update('keys', defaults.keys)}>{t('Восстановить клавиши', 'Reset keys')}</button></section>
       <section hidden={!visible('guide')} className="panel stack"><h2><SlidersHorizontal size={18} /> {t('Помощник', 'Assistant')}</h2>
+        <Toggle label="Продолжать партии на других вкладках" value={settings.backgroundGames} onChange={value => update('backgroundGames', value)} />
+        <Toggle label="Скрывать тему задачи до решения" value={settings.concealThemes} onChange={value => update('concealThemes', value)} />
+        <Toggle label="Закрепить панели инструментов" value={settings.pinnedPanels} onChange={value => update('pinnedPanels', value)} />
         {Object.entries(guideLabels).map(([key, label]) => <Toggle key={key} label={label} value={settings.guide[key as keyof Guide]}
           onChange={value => update('guide', { ...settings.guide, [key]: value })} />)}</section>
       <section hidden={!visible('data')} className="panel stack"><h2><FolderOpen size={18} /> {t('Локальные ресурсы', 'Local resources')}</h2>

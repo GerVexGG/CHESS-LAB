@@ -15,9 +15,11 @@ export type Appearance = {
   glow: number; opacity: number; blur: number; ambient: number; motion: number;
   scale: number; compact: boolean; background: string; surface: string;
   soundProfile: 'studio' | 'wood' | 'digital'; soundLevels: Partial<Record<SoundEvent, number>>;
+  backdrop: 'static' | 'gradient' | 'animated' | 'custom'; wallpaper: string;
 }
 export const lookDefaults: Appearance = {
   glow: 60, opacity: 94, blur: 9, ambient: 70, motion: 100,
   scale: 100, compact: false, background: '#0d101a', surface: '#192233',
   soundProfile: 'studio', soundLevels: {},
+  backdrop: 'gradient', wallpaper: '',
 }

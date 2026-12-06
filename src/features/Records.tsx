@@ -1,31 +1,36 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Activity, ArrowRight, BookOpen, ChevronRight, Clock3, Crosshair, Download, Search, Star, Trash2, Upload } from 'lucide-react'
+import { Activity, ArrowRight, BookOpen, ChevronRight, Clock3, Crosshair, Download, GitBranch, GitCompare, Search, Star, Trash2, Upload } from 'lucide-react'
 import { START, replay, sideName, variation } from '../core/chess'
-import { formatClock, gamePgn, parsePgn } from '../core/game'
+import { formatClock, gamePgn } from '../core/game'
 import { analyse, exportFile, useLab } from '../core/store'
 import { average, gameStats, identifyOpening, openingIndex, openingName, seriesRating } from '../core/study'
 import type { Game, MoveReview } from '../core/types'
-import { Board, Dialog, Empty, Field, IconButton, PageHeader, PositionThumbnail, useCorpus, useFile, useFlip } from '../ui/common'
+import { Board, BoardNav, Dialog, Empty, Field, IconButton, PageHeader, useCorpus, useFlip } from '../ui/common'
+import { forkGame } from '../core/workbench'
 
 function outcome(game: Game) {
   if (!game.outcome) return 'Не завершена'
-  if (game.imported) return game.outcome.winner ? 'Победа · ' + sideName(game.outcome.winner) : 'Ничья'
+  if (game.imported || game.mode === 'manual' || game.mode === 'engines') return game.outcome.winner ? 'Победа · ' + sideName(game.outcome.winner) : 'Ничья'
   if (!game.outcome.winner) return game.outcome.reason === 'Партия прервана' ? 'Прервана' : 'Ничья'
   return game.outcome.winner === game.config.player ? 'Победа' : 'Поражение'
 }
-const gameName = (g: Game) => g.imported ? [g.headers?.White, g.headers?.Black].filter(Boolean).join(' — ') || 'Импортированная партия' :
-  g.config.engine === 'maia' ? 'Maia Chess' : 'Stockfish 19'
+const gameName = (g: Game) => g.title || (g.imported ? [g.headers?.White, g.headers?.Black].filter(Boolean).join(' — ') || 'Импортированная партия' :
+  g.mode === 'manual' ? 'Ручная партия' : g.config.engine === 'maia' ? 'Maia Chess' : 'Stockfish 19')
 
 export function HistoryPage() {
-  const { games, remove, put, notify } = useLab()
+  const { games, remove, put, notify, go, runGame } = useLab()
   const { data } = useCorpus('openings')
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('new')
   const [page, setPage] = useState(0)
   const [detail, setDetail] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [cursor, setCursor] = useState<number>()
+  const [grouped, group] = useState(true)
+  const [flip, turn] = useFlip()
   const [confirm, setConfirm] = useState('')
   const [menu, setMenu] = useState<{ game: Game; x: number; y: number }>()
   useEffect(() => {
@@ -35,7 +40,6 @@ export function HistoryPage() {
     document.querySelector<HTMLButtonElement>('.archive-menu button')?.focus()
     return () => window.removeEventListener('keydown', escape)
   }, [menu])
-  const record = games.find(g => g.id === detail)
   const [notes, setNotes] = useState('')
   const [tags, setTags] = useState('')
   const openings = useMemo(() => openingIndex(data), [data])
@@ -49,14 +53,37 @@ export function HistoryPage() {
       .join(' ').toLowerCase().includes(query)
   }).sort((a, b) => sort === 'old' ? a.created - b.created : sort === 'length' ? b.plies.length - a.plies.length : b.updated - a.updated),
   [games, search, filter, openings, sort])
-  const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 28) - 1))
-  const importPgn = useFile('.pgn,text/plain', text => {
-    const imported = parsePgn(text)
-    for (const game of imported) put('games', game)
-    notify('Импортировано партий: ' + imported.length)
-  })
+  const tree = useMemo(() => {
+    if (!grouped) return rows.map(game => ({ game, depth: 0 }))
+    const visible = new Set(rows.map(game => game.id))
+    const children = new Map<string, Game[]>()
+    for (const game of rows) {
+      if (!game.parent || !visible.has(game.parent.id)) continue
+      const siblings = children.get(game.parent.id) ?? []
+      siblings.push(game)
+      children.set(game.parent.id, siblings)
+    }
+    const seen = new Set<string>()
+    const result: { game: Game; depth: number }[] = []
+    function append(game: Game, depth: number) {
+      if (seen.has(game.id)) return
+      seen.add(game.id)
+      result.push({ game, depth })
+      for (const child of children.get(game.id) ?? []) append(child, depth + 1)
+    }
+    rows.filter(game => !game.parent || !visible.has(game.parent.id)).forEach(game => append(game, 0))
+    rows.forEach(game => append(game, 0))
+    return result
+  }, [rows, grouped])
+  const current = Math.min(page, Math.max(0, Math.ceil(tree.length / 28) - 1))
+  const record = rows.find(g => g.id === detail) ?? tree[current * 28]?.game
+  const at = Math.min(cursor ?? record?.plies.length ?? 0, record?.plies.length ?? 0)
+  const line = useMemo(() => record?.plies.map(p => p.uci) ?? [], [record?.plies])
+  const preview = useMemo(() => record ? replay(record.fen, line.slice(0, at)) : null, [record?.fen, line, at])
+  const relative = record && (games.find(g => g.id === record.parent?.id) ?? games.find(g => g.parent?.id === record.id))
+  const openNotes = (game: Game) => { setDetail(game.id); setNotes(game.notes); setTags(game.tags.join(', ')); setEditing(true) }
   return <><PageHeader title="История партий" subtitle={games.length + ' записей в локальном архиве'}>
-    <button className="secondary" onClick={importPgn}><Upload size={16} /> Импорт PGN</button>
+    <button className="secondary" onClick={() => go('import')}><Upload size={16} /> Импорт PGN</button>
     <button className="secondary" disabled={!games.length} onClick={() => exportFile('chess-lab-archive.pgn', games.map(gamePgn).join('\n\n'))}><Download size={16} /> Экспорт архива</button>
   </PageHeader>
     <div className="filter-bar">
@@ -65,27 +92,42 @@ export function HistoryPage() {
         <option value="all">Все записи</option><option value="favorite">Избранные</option><option value="open">Незавершённые</option><option value="complete">Завершённые</option><option value="imported">Импортированные</option></select></Field>
       <Field label="Сортировка"><select value={sort} onChange={e => { setSort(e.target.value); setPage(0) }}>
         <option value="new">Последнее изменение</option><option value="old">Старые первыми</option><option value="length">По длине партии</option></select></Field>
+      <button className={'secondary ' + (grouped ? 'selected' : '')} aria-pressed={grouped} onClick={() => group(value => !value)}><GitBranch size={16} /> Группировать ветки</button>
     </div>
+    <div className="history-desk">
     <section className="panel stack history-library">
       {!rows.length && <div className="archive-empty"><BookOpen size={38} /><Empty>{games.length ? 'Записей по этому фильтру нет.' : 'Архив заполнится после первой партии. Можно импортировать PGN.'}</Empty></div>}
-      {rows.slice(current * 28, (current + 1) * 28).map(game => {
+      {tree.slice(current * 28, (current + 1) * 28).map(({ game, depth }) => {
         const debut = identifyOpening(game, openings)
-        return <div className="history-row" key={game.id} onContextMenu={event => {
+        return <div className={'history-row ' + (record?.id === game.id ? 'selected' : '')} style={{ marginLeft: Math.min(6, depth) * 11 }} key={game.id} onContextMenu={event => {
           event.preventDefault()
           setMenu({ game, x: Math.max(8, Math.min(event.clientX, innerWidth - 212)), y: Math.max(8, Math.min(event.clientY, innerHeight - 139)) })
         }}>
           <IconButton title={game.favorite ? 'Убрать из избранного' : 'В избранное'} action={() => put('games', { ...game, favorite: !game.favorite })}>
             <Star size={17} fill={game.favorite ? 'currentColor' : 'none'} /></IconButton>
-          <button className="history-record" onClick={() => { setDetail(game.id); setNotes(game.notes); setTags(game.tags.join(', ')) }}>
-            <PositionThumbnail fen={replay(game.fen, game.plies.map(p => p.uci)).fen()} />
+          <button className="history-record" aria-pressed={record?.id === game.id} onClick={() => { setDetail(game.id); setCursor(undefined) }}>
             <span className="history-title"><strong>{gameName(game)}</strong><small>{debut ? debut.eco + ' · ' + openingName(debut) : game.config.minutes ? game.config.minutes + ' + ' + game.config.increment : 'Без времени'}</small></span>
-            <span className={'tag ' + (outcome(game) === 'Победа' ? 'positive' : outcome(game) === 'Поражение' ? 'danger' : '')}>{outcome(game)}</span><time>{new Date(game.created).toLocaleDateString()}</time><ChevronRight size={16} />
+            {game.parent && <small className="row" title={'Ответвление с полухода ' + game.parent.ply}><GitBranch size={13} /> {game.parent.ply}</small>}
+            <span className={'tag ' + (outcome(game) === 'Победа' ? 'positive' : outcome(game) === 'Поражение' ? 'danger' : '')}>{outcome(game)}</span><ChevronRight size={16} />
           </button></div>
       })}
       {rows.length > 28 && <div className="board-nav"><button className="text-button" disabled={!current} onClick={() => setPage(current - 1)}>Назад</button>
         <span className="mono muted">{current + 1} / {Math.ceil(rows.length / 28)}</span>
         <button className="text-button" disabled={(current + 1) * 28 >= rows.length} onClick={() => setPage(current + 1)}>Далее</button></div>}
     </section>
+    {record && preview && <section className="panel stack history-preview">
+      <div className="row between"><h2>{gameName(record)}</h2><small className="muted">{new Date(record.created).toLocaleDateString()}</small></div>
+      <Board fen={preview.fen()} last={line[at - 1]} flip={flip} />
+      <BoardNav current={at} last={line.length} navigate={setCursor} flip={turn} />
+      <div className="row wrap">
+        <button className="primary" onClick={() => analyse(record.fen, line, at, record.id)}><Activity size={16} /> Анализ</button>
+        <button className="secondary" disabled={preview.isGameOver()} onClick={() => runGame(!record.imported && !record.outcome && at === line.length ?
+          record : forkGame(record, at, 'Продолжение · ' + gameName(record)))}>Продолжить из позиции</button>
+        {relative && <button className="secondary" onClick={() => { useLab.setState({ comparison: [relative.id, record.id] }); go('compare') }}><GitCompare size={16} /> Сравнить ветки</button>}
+        <button className="text-button" onClick={() => openNotes(record)}>Заметки и PGN</button>
+      </div>
+    </section>}
+    </div>
     {menu && createPortal(<>
       <div className="archive-menu-dismiss" onClick={() => setMenu(undefined)} onContextMenu={event => { event.preventDefault(); setMenu(undefined) }} />
       <div className="archive-menu panel" aria-label="Действия с партией" style={{ left: menu.x, top: menu.y }}>
@@ -94,7 +136,7 @@ export function HistoryPage() {
         <button onClick={() => { exportFile('chess-lab-' + menu.game.id.slice(0, 8) + '.pgn', gamePgn(menu.game)); setMenu(undefined) }}><Download size={16} /> Скачать PGN</button>
       </div>
     </>, document.querySelector('.app') ?? document.body)}
-    {record && <Dialog title={gameName(record)} close={() => setDetail('')}><div className="modal-body stack">
+    {record && editing && <Dialog title={gameName(record)} close={() => setEditing(false)}><div className="modal-body stack">
       <div className="row wrap"><span className="tag">{outcome(record)}</span><span className="tag">{record.plies.length} полуходов</span>{record.elapsed > 0 && <span className="tag mono">{formatClock(record.elapsed)}</span>}</div>
       <Field label="Теги через запятую"><input value={tags} onChange={e => setTags(e.target.value)} /></Field>
       <Field label="Заметки"><textarea rows={4} value={notes} onChange={e => setNotes(e.target.value)} /></Field>
@@ -103,7 +145,7 @@ export function HistoryPage() {
         <button className="secondary" onClick={() => analyse(record.fen, record.plies.map(p => p.uci), undefined, record.id)}>Анализ</button>
         {!record.imported && !record.outcome && <button className="secondary" onClick={() => useLab.getState().runGame(record)}>Продолжить</button>}
         <button className="text-button" onClick={() => exportFile('chess-lab-' + record.id.slice(0, 8) + '.pgn', gamePgn(record))}><Download size={15} /> PGN</button>
-        <button className="danger text-button" onClick={() => { setConfirm(record.id); setDetail('') }}><Trash2 size={15} /> Удалить</button></div>
+        <button className="danger text-button" onClick={() => { setConfirm(record.id); setEditing(false) }}><Trash2 size={15} /> Удалить</button></div>
     </div></Dialog>}
     {confirm && <Dialog title="Удалить партию?" close={() => setConfirm('')}><div className="modal-body stack">
       <p className="muted">Запись партии и сохранённый анализ будут удалены из архива.</p>
@@ -123,14 +165,23 @@ export function StatsPage() {
   const stats = gameStats(games, reviews, since)
   const all = gameStats(games, reviews)
   const attemptsHere = attempts.filter(attempt => attempt.at >= since)
-  const bookCounts = new Map<string, number>()
-  const levelCounts = new Map<string, number>()
+  type Results = { total: number; wins: number; draws: number; losses: number }
+  const bookCounts = new Map<string, Results>()
+  const levelCounts = new Map<string, Results>()
+  function addResult(buckets: Map<string, Results>, key: string, game: Game) {
+    const result = buckets.get(key) ?? { total: 0, wins: 0, draws: 0, losses: 0 }
+    result.total++
+    if (!game.outcome?.winner) result.draws++
+    else if (game.outcome.winner === game.config.player) result.wins++
+    else result.losses++
+    buckets.set(key, result)
+  }
   for (const game of stats.games) {
     const opening = identifyOpening(game, index)
     const key = opening ? opening.eco + ' · ' + openingName(opening).split(':')[0] : 'Без классификации'
-    bookCounts.set(key, (bookCounts.get(key) ?? 0) + 1)
+    addResult(bookCounts, key, game)
     const level = game.config.max ? 'Максимальная сила' : Math.floor(game.config.elo / 400) * 400 + '–' + (Math.floor(game.config.elo / 400) * 400 + 399) + ' ≈ Elo'
-    levelCounts.set(level, (levelCounts.get(level) ?? 0) + 1)
+    addResult(levelCounts, (game.config.engine === 'maia' ? 'Maia · ' : 'Stockfish · ') + level, game)
   }
   const curve = all.curve.filter(row => row.at >= since)
   function report() {
@@ -145,7 +196,7 @@ export function StatsPage() {
     <div className="segmented below-small">{[[0, 'Всё время'], [7, '7 дней'], [30, '30 дней'], [90, '90 дней']].map(([value, name]) =>
       <button key={name} className={days === value ? 'selected' : ''} onClick={() => setDays(Number(value))}>{name}</button>)}</div>
     <div className="stats-overview"><div className="rating-medallion" aria-label="Локальный рейтинг"><strong>{all.rated ? all.rating : '—'}</strong><small>Локальный рейтинг</small></div><div className="stats-metrics">{[
-      ['Завершено партий', stats.games.length], ['Победы / поражения / ничьи', stats.wins + ' / ' + stats.losses + ' / ' + stats.draws],
+      ['Партий против движка', stats.games.length], ['Победы / поражения / ничьи', stats.wins + ' / ' + stats.losses + ' / ' + stats.draws],
       ['Средняя точность', stats.accuracy == null ? '—' : stats.accuracy.toFixed(1) + '%'],
     ].map(([title, value]) => <div className="metric" key={title}><small>{title}</small><strong>{value}</strong></div>)}</div></div>
     <section className="panel stack below stats-chart"><h2><Activity size={18} /> Динамика</h2>
@@ -173,11 +224,13 @@ export function StatsPage() {
         <div className="record-line"><span>Завершено эндшпильных заданий</span><strong>{endgames.filter(row => row.success && row.at >= since).length}</strong></div>
       </section>
       <section className="panel stack"><h2><BookOpen size={17} /> Дебюты</h2>
-        {[...bookCounts].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([name, count]) => <div className="record-line" key={name}><span>{name}</span><strong>{count}</strong></div>)}
-        {!bookCounts.size && <Empty>Недостаточно данных.</Empty>}</section>
+        {bookCounts.size > 0 && <small className="muted">Партий · победы / ничьи / поражения</small>}
+        {[...bookCounts].sort((a, b) => b[1].total - a[1].total).slice(0, 12).map(([name, count]) => <div className="record-line" key={name}><span>{name}</span><strong>{count.total} · {count.wins} / {count.draws} / {count.losses}</strong></div>)}
+        {!bookCounts.size && <Empty>Завершите партию против движка, чтобы сравнивать дебюты.</Empty>}</section>
       <section className="panel stack"><h2>Уровни соперников</h2>
-        {[...levelCounts].map(([name, count]) => <div className="record-line" key={name}><span>{name}</span><strong>{count}</strong></div>)}
-        {!levelCounts.size && <Empty>Недостаточно данных.</Empty>}</section>
+        {levelCounts.size > 0 && <small className="muted">Партий · победы / ничьи / поражения</small>}
+        {[...levelCounts].map(([name, count]) => <div className="record-line" key={name}><span>{name}</span><strong>{count.total} · {count.wins} / {count.draws} / {count.losses}</strong></div>)}
+        {!levelCounts.size && <Empty>Результаты появятся после завершённых партий против движка.</Empty>}</section>
     </div>
   </>
 }
@@ -191,7 +244,8 @@ export function CoachPage() {
   const [flip, turn] = useFlip()
   const prepared = reviews.flatMap(review => {
     const game = games.find(g => g.id === review.id)
-    return game && !game.imported ? review.moves.filter(m => m.color === game.config.player) : []
+    return game && !game.imported && game.mode !== 'manual' && game.mode !== 'engines' ?
+      review.moves.filter(m => m.color === game.config.player && game.plies[m.ply - 1]?.source !== 'override') : []
   })
   const errors = prepared.filter(m => m.loss >= 100).sort((a, b) => b.loss - a.loss)
   const phases = (['opening', 'middle', 'end'] as const).map(phase => {

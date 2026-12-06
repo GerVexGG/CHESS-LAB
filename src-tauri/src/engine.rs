@@ -21,6 +21,7 @@ pub struct Engines {
 struct SearchJob {
     token: String,
     cancelled: Arc<AtomicBool>,
+    expedited: Arc<AtomicBool>,
 }
 
 impl Engines {
@@ -190,7 +191,12 @@ fn parse_info(text: &str) -> Option<(u32, Line)> {
     ))
 }
 
-fn search(engines: &Engines, req: Search, cancelled: &AtomicBool) -> Result<SearchResult, String> {
+fn search(
+    engines: &Engines,
+    req: Search,
+    cancelled: &AtomicBool,
+    expedited: &AtomicBool,
+) -> Result<SearchResult, String> {
     if cancelled.load(Ordering::Relaxed) {
         return Err("cancelled".into());
     }
@@ -269,7 +275,9 @@ fn search(engines: &Engines, req: Search, cancelled: &AtomicBool) -> Result<Sear
             .map_err(|e| format!("Связь с движком: {e}"))
     };
     let duration = req.time_ms.clamp(30, 30_000);
-    let receive = |deadline: Instant| -> Result<String, String> {
+    let receive = |deadline: Instant,
+                   poll: &mut dyn FnMut() -> Result<(), String>|
+     -> Result<String, String> {
         loop {
             if cancelled.load(Ordering::Relaxed) {
                 return Err("cancelled".into());
@@ -277,6 +285,7 @@ fn search(engines: &Engines, req: Search, cancelled: &AtomicBool) -> Result<Sear
             if Instant::now() > deadline {
                 return Err("Движок не ответил вовремя.".into());
             }
+            poll()?;
             match receiver.recv_timeout(Duration::from_millis(30)) {
                 Ok(line) => return Ok(line),
                 Err(mpsc::RecvTimeoutError::Timeout) => (),
@@ -286,7 +295,7 @@ fn search(engines: &Engines, req: Search, cancelled: &AtomicBool) -> Result<Sear
     };
     send("uci")?;
     let startup = Instant::now() + Duration::from_secs(12);
-    while receive(startup)?.trim() != "uciok" {}
+    while receive(startup, &mut || Ok(()))?.trim() != "uciok" {}
     if maia {
         send("setoption name NodesAsPlayouts value true")?;
     } else {
@@ -322,7 +331,7 @@ fn search(engines: &Engines, req: Search, cancelled: &AtomicBool) -> Result<Sear
         }
     }
     send("isready")?;
-    while receive(startup)?.trim() != "readyok" {}
+    while receive(startup, &mut || Ok(()))?.trim() != "readyok" {}
     let mut position = format!("position fen {}", req.fen);
     if !req.moves.is_empty() {
         position.push_str(&format!(" moves {}", req.moves.join(" ")));
@@ -339,8 +348,14 @@ fn search(engines: &Engines, req: Search, cancelled: &AtomicBool) -> Result<Sear
     send(&go)?;
     let deadline = Instant::now() + Duration::from_millis(u64::from(duration) + 5000);
     let mut lines: BTreeMap<u32, Line> = BTreeMap::new();
+    let mut poll = || {
+        if expedited.swap(false, Ordering::Relaxed) {
+            send("stop")?;
+        }
+        Ok(())
+    };
     loop {
-        let output = receive(deadline)?;
+        let output = receive(deadline, &mut poll)?;
         if let Some((index, line)) = parse_info(&output) {
             lines.insert(index, line);
         }
@@ -369,22 +384,35 @@ pub async fn search_engine(
 ) -> Result<SearchResult, String> {
     let engines = state.inner().clone();
     let channel = request.channel.clone();
-    if !matches!(channel.as_str(), "game" | "analysis" | "coach") {
+    let game_channel = channel.strip_prefix("game:").is_some_and(|id| {
+        id.len() == 36
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+    });
+    if !game_channel
+        && !matches!(
+            channel.as_str(),
+            "game" | "analysis" | "coach" | "compare-left" | "compare-right"
+        )
+    {
         return Err("Неизвестный канал анализа.".into());
     }
     let marker = Arc::new(AtomicBool::new(false));
+    let expedited = Arc::new(AtomicBool::new(false));
     {
         let mut jobs = engines.jobs.lock().map_err(|e| e.to_string())?;
         let job = SearchJob {
             token: request.token.clone(),
             cancelled: marker.clone(),
+            expedited: expedited.clone(),
         };
         if let Some(previous) = jobs.insert(channel.clone(), job) {
             previous.cancelled.store(true, Ordering::Relaxed);
         }
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let result = search(&engines, request, &marker);
+        let result = search(&engines, request, &marker, &expedited);
         if let Ok(mut jobs) = engines.jobs.lock() {
             if jobs
                 .get(&channel)
@@ -406,6 +434,17 @@ pub fn cancel_engine(state: State<'_, Engines>, channel: String, token: String) 
             job.cancelled.store(true, Ordering::Relaxed);
         }
     }
+}
+
+#[tauri::command]
+pub fn expedite_engine(state: State<'_, Engines>, channel: String, token: String) -> bool {
+    if let Ok(jobs) = state.jobs.lock() {
+        if let Some(job) = jobs.get(&channel).filter(|job| job.token == token) {
+            job.expedited.store(true, Ordering::Relaxed);
+            return true;
+        }
+    }
+    false
 }
 
 #[tauri::command]
@@ -449,8 +488,13 @@ mod tests {
                 skill: None,
                 syzygy: None,
             };
-            let result = search(&engines, request, &AtomicBool::new(false))
-                .unwrap_or_else(|e| panic!("{engine}: {e}"));
+            let result = search(
+                &engines,
+                request,
+                &AtomicBool::new(false),
+                &AtomicBool::new(false),
+            )
+            .unwrap_or_else(|e| panic!("{engine}: {e}"));
             assert!(result.best_move.is_some_and(|m| uci_move(&m)));
             if engine == "stockfish" {
                 assert!(!result.lines.is_empty());

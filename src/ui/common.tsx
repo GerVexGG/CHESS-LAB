@@ -1,9 +1,11 @@
 import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { Chessboard, type Arrow, type PieceRenderObject, type PositionDataType } from 'react-chessboard'
 import { Chess, type Color } from 'chess.js'
+import { createPortal } from 'react-dom'
 import { ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { square } from '../core/chess'
-import { useLab } from '../core/store'
+import { analyse, copyText, useLab } from '../core/store'
+import { boardThemes } from './appearance'
 import { loadOpenings, loadPuzzles } from '../core/study'
 import type { Opening, Puzzle } from '../core/types'
 
@@ -95,17 +97,27 @@ export function Piece({ code, set }: { code: string; set?: import('../core/types
 
 const pieces: PieceRenderObject = Object.fromEntries(Object.keys(pieceSymbols).map(code => [code, () => <Piece code={code} />]))
 
-export function Board({ fen, position, flip, last, arrows, marked, playMove, canMove, rawClick, rawDrop, onRightClick, mini = false, capture = false, title = 'Шахматная доска' }: {
+export function Board({ fen, position, flip, last, arrows, marked, playMove, canMove, rawClick, rawDrop, onRightClick, placePiece, pgn, mini = false, capture = false, title = 'Шахматная доска' }: {
   fen?: string; position?: PositionDataType; flip?: boolean; last?: string; arrows?: Arrow[]; marked?: Record<string, CSSProperties>;
   playMove?: (uci: string) => boolean; canMove?: boolean; rawClick?: (at: string) => void;
   rawDrop?: (from: string, to: string | null) => boolean; onRightClick?: (at: string) => void; title?: string; mini?: boolean; capture?: boolean
+  placePiece?: (square: string, code: string) => void; pgn?: () => string
 }) {
   const [selected, select] = useState('')
   const [promotion, setPromotion] = useState<{ from: string; to: string; side: Color }>()
   const config = useLab(state => state.settings[0])
+  const id = useId()
+  const [marks, setMarks] = useState<{ fen?: string; squares: Record<string, string> }>({ squares: {} })
+  const [context, setContext] = useState<{ x: number; y: number; at: string }>()
   const surface = useRef<HTMLDivElement>(null)
   const beforeFlip = useRef(flip)
   const motion = config.look.motion / 100
+  useEffect(() => {
+    if (!context) return
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setContext(undefined) }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [context])
   useEffect(() => {
     const changed = beforeFlip.current !== flip
     beforeFlip.current = flip
@@ -118,6 +130,9 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
   const selectedHere = selected && selected.split(':')[0] === fen ? selected.split(':')[1] : ''
   const legal = board && selectedHere ? board.moves({ square: square(selectedHere), verbose: true }) : []
   const squareStyles: Record<string, CSSProperties> = { ...marked }
+  if (marks.fen === fen) for (const [at, color] of Object.entries(marks.squares)) {
+    squareStyles[at] = { ...squareStyles[at], boxShadow: 'inset 0 0 0 3px ' + color, backgroundImage: 'linear-gradient(' + color + '4a,' + color + '4a)' }
+  }
   if (last && config.last) for (const key of [last.slice(0, 2), last.slice(2, 4)]) {
     squareStyles[key] = { ...squareStyles[key], backgroundImage: 'linear-gradient(#b6f75a62,#70dfb14c)' }
   }
@@ -139,9 +154,23 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
     return playMove(from + to)
   }
   return <div className={'board-shell' + (mini ? ' mini-board' : '')} aria-label={title} style={{ '--board-scale': config.boardScale / 100 } as CSSProperties}>
-    <div ref={surface} className={'board-surface ' + (config.pieces === 'symbols' ? 'board-symbols' : '')}>
+    <div ref={surface} className={'board-surface ' + (config.pieces === 'symbols' ? 'board-symbols' : '')}
+      data-board-theme={boardThemes.find(([, light, dark]) => light === config.light && dark === config.dark)?.[0] ?? 'Custom'}
+      onContextMenuCapture={event => {
+        const at = (event.target as HTMLElement).closest<HTMLElement>('[data-square]')?.dataset.square
+        if (!at || mini || onRightClick || !event.altKey) return
+        event.preventDefault(); event.stopPropagation()
+        setContext({ at, x: Math.min(event.clientX, innerWidth - 220), y: Math.max(5, Math.min(event.clientY, innerHeight - 260)) })
+      }}
+      onDragOver={event => { if (placePiece && event.dataTransfer.types.includes('application/x-chesslab-piece')) event.preventDefault() }}
+      onDrop={event => {
+        if (!placePiece) return
+        const at = (event.target as HTMLElement).closest<HTMLElement>('[data-square]')?.dataset.square
+        const code = event.dataTransfer.getData('application/x-chesslab-piece')
+        if (at && /^[wb][KQRBNP]$/.test(code)) { event.preventDefault(); placePiece(at, code) }
+      }}>
       <Chessboard options={{
-        position: position ?? fen, boardOrientation: flip ? 'black' : 'white', pieces,
+        id, position: position ?? fen, boardOrientation: flip ? 'black' : 'white', pieces,
         darkSquareStyle: { backgroundColor: config.dark }, lightSquareStyle: { backgroundColor: config.light },
         darkSquareNotationStyle: { color: config.light }, lightSquareNotationStyle: { color: config.dark },
         alphaNotationStyle: { fontFamily: 'IBM Plex Mono', fontSize: '11px', fontWeight: 600 },
@@ -156,7 +185,15 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
           if (selectedHere && move(selectedHere, at)) return
           select(at !== selectedHere && board.get(square(at))?.color === board.turn() ? fen + ':' + at : '')
         },
-        onSquareRightClick: ({ square: at }) => onRightClick?.(at),
+        onSquareRightClick: ({ square: at }) => {
+          if (onRightClick) { onRightClick(at); return }
+          if (mini) return
+          setMarks(previous => {
+            const squares = previous.fen === fen ? { ...previous.squares } : {}
+            if (squares[at]) delete squares[at]; else squares[at] = '#55d9b4'
+            return { fen, squares }
+          })
+        },
         onPieceDrop: ({ sourceSquare, targetSquare }) => rawDrop ? rawDrop(sourceSquare, targetSquare)
           : Boolean(targetSquare && move(sourceSquare, targetSquare)),
       }} />
@@ -165,6 +202,26 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
         top: ((flip ? Number(last[3]) - 1 : 8 - Number(last[3])) * 12.5) + '%',
       }} />}
     </div>
+    {context && createPortal(<>
+      <div className="archive-menu-dismiss" onClick={() => setContext(undefined)} />
+      <div className="archive-menu panel" style={{ left: context.x, top: context.y }} aria-label="Действия с позицией">
+        {['#55d9b4', '#ed7783', '#c09bed', '#edc665'].map((color, i) => <button key={color} onClick={() => {
+          setMarks(previous => ({ fen, squares: { ...(previous.fen === fen ? previous.squares : {}), [context.at]: color } }))
+          setContext(undefined)
+        }}><span className="board-color-dot" style={{ backgroundColor: color }} />{['Бирюзовая отметка', 'Красная отметка', 'Фиолетовая отметка', 'Жёлтая отметка'][i]}</button>)}
+        {fen && <><button onClick={() => { void copyText(fen).catch(error => useLab.getState().notify(String(error), 'error')); setContext(undefined) }}>Копировать FEN</button>
+          <button onClick={() => { analyse(fen); setContext(undefined) }}>Анализ в новой вкладке</button></>}
+        {pgn && <button onClick={() => {
+          void copyText(pgn()).catch(error => useLab.getState().notify(String(error), 'error')); setContext(undefined)
+        }}>Копировать PGN</button>}
+        <button onClick={() => {
+          const current = boardThemes.findIndex(([, light, dark]) => light === config.light && dark === config.dark)
+          const [, light, dark] = boardThemes[(current + 1) % boardThemes.length]
+          useLab.getState().patchSettings({ light, dark })
+          setContext(undefined)
+        }}>Следующая тема доски</button>
+      </div>
+    </>, document.querySelector('.app') ?? document.body)}
     {promotion && <Dialog title="Превращение пешки" close={() => setPromotion(undefined)}>
       <div className="piece-picker">{['Q', 'R', 'B', 'N'].map(piece => <button key={piece}
         title={{ Q: 'Ферзь', R: 'Ладья', B: 'Слон', N: 'Конь' }[piece]} onClick={() => {

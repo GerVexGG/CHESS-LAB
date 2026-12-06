@@ -12,6 +12,7 @@ const COLLECTIONS: &[&str] = &[
     "positions",
     "reviews",
     "endgames",
+    "desks",
 ];
 
 pub struct Database(Mutex<Connection>);

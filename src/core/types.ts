@@ -1,19 +1,31 @@
 import type { Color } from 'chess.js'
 import type { Appearance, pieceSets, themes } from '../ui/appearance'
 
-export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings'
+export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare'
 export type EngineId = 'stockfish' | 'maia'
 export type Style = { aggression: number; exchange: number; sacrifice: number; openness: number; risk: number; mistakes: number; speed: number }
 export type GameConfig = {
   player: Color; engine: EngineId; elo: number; depth: number; think: number; threads: number; hash: number;
-  minutes: number; increment: number; profile: string; style: Style; max: boolean; repertoire: string
+  minutes: number; increment: number; profile: string; style: Style; max: boolean; repertoire: string; blackEngine?: EngineId
 }
 export type Clock = Record<Color, number>
-export type Ply = { uci: string; spent: number; clock: Clock }
+export type PlayMode = 'versus' | 'manual' | 'engines'
+export type MoveSource = 'player' | 'engine' | 'override' | 'expedited'
+export type Ply = { uci: string; spent: number; clock: Clock; source?: MoveSource }
+export type AnalysisBranch = { id: string; parent: string; at: number; moves: string[]; label: string }
+export type PgnNote = { branch: string; ply: number; comments: string[]; nags: string[]; clock?: string }
+export type AnalysisDocument = { fen: string; moves: string[]; gameId?: string; at?: number; branches?: AnalysisBranch[]; branch?: string; depth?: number; count?: number; live?: boolean; report?: Review; flip?: boolean; annotations?: PgnNote[] }
+export type GameTab = { id: string; kind: 'game'; title: string; gameId: string }
+export type AnalysisTab = { id: string; kind: 'analysis'; title: string; document: AnalysisDocument }
+export type DeskTab = GameTab | AnalysisTab
+export type Desk = { id: 'default'; tabs: DeskTab[]; closed: DeskTab[]; selected: string | null; recent: Route[] }
 export type Game = {
   id: string; fen: string; plies: Ply[]; future: Ply[]; config: GameConfig; paused: boolean; anchor: number | null;
   clock: Clock; elapsed: number; turnElapsed?: number; created: number; updated: number; outcome?: { reason: string; winner?: Color };
   imported?: boolean; headers?: Record<string, string>; favorite: boolean; tags: string[]; notes: string
+  title?: string; parent?: { id: string; ply: number }; mode?: PlayMode; manualTurn?: boolean; unrated?: boolean;
+  guide?: Guide; panel?: boolean; viewPly?: number | null;
+  pgn?: { original: string; notes: PgnNote[]; branches: AnalysisBranch[] }
 }
 export type Guide = {
   enabled: boolean; best: boolean; candidates: boolean; arrows: boolean; attacked: boolean; undefended: boolean;
@@ -24,6 +36,7 @@ export type Settings = {
   boardScale: number; panel: number; notation: boolean; last: boolean; legal: boolean; sounds: boolean; volume: number;
   animation: number; drag: boolean; sidebar: boolean; language: 'ru' | 'en'; syzygy: string; guide: Guide;
   keys: { fullscreen: string; flip: string; pause: string }; game: GameConfig; pieces: typeof pieceSets[number] | 'symbols'; showPanel: boolean; look: Appearance
+  backgroundGames: boolean; concealThemes: boolean; pinnedPanels: boolean;
 }
 export type Puzzle = { id: string; fen: string; moves: string[]; rating: number; themes: string[] }
 export type Attempt = { id: string; puzzleId: string; at: number; success: boolean; hinted: boolean; seconds: number; rating: number; themes: string[] }
