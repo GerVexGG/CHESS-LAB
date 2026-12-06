@@ -1,16 +1,34 @@
 import type { Color } from 'chess.js'
 import type { Appearance, pieceSets, themes } from '../ui/appearance'
 
-export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare'
-export type EngineId = 'stockfish' | 'maia'
+export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare' | 'engines'
+export type EngineId = string
+export type UciValue = string | boolean | number
+export type UciOption = { name: string; kind: 'check' | 'spin' | 'combo' | 'string' | 'button'; default?: string | null; min?: number | null; max?: number | null; choices: string[] }
+export type EngineIdentity = { name: string; author: string; options: UciOption[] }
+export type EngineEntry = {
+  id: EngineId; name: string; adapter: 'uci' | 'maia' | 'leela' | 'maia3'; exe?: string | null; weights?: string | null;
+  options: Record<string, UciValue>; disabled: boolean; removed?: boolean;
+  threadLimit?: number; hashLimit?: number;
+  diagnostic?: { at: number; error?: string; identity?: EngineIdentity; moves?: string[] };
+}
+export type ResourceLimits = { threads: number; memory: number; parallel: number }
+export type LlmSettings = { url: string; model: string; timeout: number; keepAlive: number }
+export type BookVisit = { id: string; times: number; moves: Record<string, number> }
 export type Style = { aggression: number; exchange: number; sacrifice: number; openness: number; risk: number; mistakes: number; speed: number }
 export type GameConfig = {
   player: Color; engine: EngineId; elo: number; depth: number; think: number; threads: number; hash: number;
-  minutes: number; increment: number; profile: string; style: Style; max: boolean; repertoire: string; blackEngine?: EngineId
+  minutes: number; increment: number; profile: string; style: Style; max: boolean; repertoire: string; blackEngine?: EngineId;
+  openingId?: string; startWithOpening?: boolean; bookGuard?: number; diversity?: number; maxLoss?: number;
+  policy?: 'strong' | 'balanced' | 'random' | 'rare' | 'anti' | 'risk'; timePolicy?: 'fixed' | 'clock'
+  nativeOptions?: Record<string, UciValue>; blackNativeOptions?: Record<string, UciValue>;
+  engineName?: string; blackEngineName?: string;
+  humanGuard?: boolean;
 }
+export type OpponentPreset = { id: string; name: string; config: GameConfig; mode: PlayMode }
 export type Clock = Record<Color, number>
 export type PlayMode = 'versus' | 'manual' | 'engines'
-export type MoveSource = 'player' | 'engine' | 'override' | 'expedited'
+export type MoveSource = 'player' | 'engine' | 'override' | 'expedited' | 'book'
 export type Ply = { uci: string; spent: number; clock: Clock; source?: MoveSource }
 export type AnalysisBranch = { id: string; parent: string; at: number; moves: string[]; label: string }
 export type PgnNote = { branch: string; ply: number; comments: string[]; nags: string[]; clock?: string }
@@ -25,6 +43,7 @@ export type Game = {
   imported?: boolean; headers?: Record<string, string>; favorite: boolean; tags: string[]; notes: string
   title?: string; parent?: { id: string; ply: number }; mode?: PlayMode; manualTurn?: boolean; unrated?: boolean;
   guide?: Guide; panel?: boolean; viewPly?: number | null;
+  bookState?: { kind: 'book' | 'out' | 'transposition' | 'engine'; name?: string };
   pgn?: { original: string; notes: PgnNote[]; branches: AnalysisBranch[] }
 }
 export type Guide = {
@@ -37,6 +56,7 @@ export type Settings = {
   animation: number; drag: boolean; sidebar: boolean; language: 'ru' | 'en'; syzygy: string; guide: Guide;
   keys: { fullscreen: string; flip: string; pause: string }; game: GameConfig; pieces: typeof pieceSets[number] | 'symbols'; showPanel: boolean; look: Appearance
   backgroundGames: boolean; concealThemes: boolean; pinnedPanels: boolean;
+  limits: ResourceLimits; llm: LlmSettings;
 }
 export type Puzzle = { id: string; fen: string; moves: string[]; rating: number; themes: string[] }
 export type Attempt = { id: string; puzzleId: string; at: number; success: boolean; hinted: boolean; seconds: number; rating: number; themes: string[] }
@@ -45,7 +65,7 @@ export type OpeningProgress = { id: string; favorite: boolean; repertoire: boole
 export type Position = { id: string; fen: string; name: string; at: number }
 export type EndgameResult = { id: string; lesson: string; at: number; success: boolean }
 export type EngineLine = { depth: number; centipawns: number | null; mate: number | null; pv: string[] }
-export type EngineResult = { bestMove: string | null; lines: EngineLine[] }
+export type EngineResult = { bestMove: string | null; lines: EngineLine[]; identity?: EngineIdentity }
 export type Label = 'Лучший ход' | 'Отличный ход' | 'Хороший ход' | 'Неточность' | 'Ошибка' | 'Грубая ошибка'
 export type MoveReview = {
   ply: number; fen: string; move: string; san: string; color: Color; loss: number; label: Label;

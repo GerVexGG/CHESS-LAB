@@ -4,7 +4,7 @@ import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, X
 import { Activity, ArrowRight, BookOpen, ChevronRight, Clock3, Crosshair, Download, GitBranch, GitCompare, Search, Star, Trash2, Upload } from 'lucide-react'
 import { START, replay, sideName, variation } from '../core/chess'
 import { formatClock, gamePgn } from '../core/game'
-import { analyse, exportFile, useLab } from '../core/store'
+import { analyse, exportFile, getEngine, useLab } from '../core/store'
 import { average, gameStats, identifyOpening, openingIndex, openingName, seriesRating } from '../core/study'
 import type { Game, MoveReview } from '../core/types'
 import { Board, BoardNav, Dialog, Empty, Field, IconButton, PageHeader, useCorpus, useFlip } from '../ui/common'
@@ -17,7 +17,7 @@ function outcome(game: Game) {
   return game.outcome.winner === game.config.player ? 'Победа' : 'Поражение'
 }
 const gameName = (g: Game) => g.title || (g.imported ? [g.headers?.White, g.headers?.Black].filter(Boolean).join(' — ') || 'Импортированная партия' :
-  g.mode === 'manual' ? 'Ручная партия' : g.config.engine === 'maia' ? 'Maia Chess' : 'Stockfish 19')
+  g.mode === 'manual' ? 'Ручная партия' : g.config.engineName ?? getEngine(g.config.engine)?.name ?? g.config.engine)
 
 export function HistoryPage() {
   const { games, remove, put, notify, go, runGame } = useLab()
@@ -181,7 +181,7 @@ export function StatsPage() {
     const key = opening ? opening.eco + ' · ' + openingName(opening).split(':')[0] : 'Без классификации'
     addResult(bookCounts, key, game)
     const level = game.config.max ? 'Максимальная сила' : Math.floor(game.config.elo / 400) * 400 + '–' + (Math.floor(game.config.elo / 400) * 400 + 399) + ' ≈ Elo'
-    addResult(levelCounts, (game.config.engine === 'maia' ? 'Maia · ' : 'Stockfish · ') + level, game)
+    addResult(levelCounts, (game.config.engineName ?? getEngine(game.config.engine)?.name ?? game.config.engine) + ' · ' + level, game)
   }
   const curve = all.curve.filter(row => row.at >= since)
   function report() {

@@ -83,7 +83,7 @@ function Analysis({ id, input, playFrom }: { id: string; input: AnalysisDocument
       .catch(error => { if (valid && String(error) !== 'cancelled') fail(String(error)) }), 150)
     return () => { valid = false; clearTimeout(timer); stopEngine('analysis') }
   }, [fen, depth, count, live, stockfish, busy, refresh])
-  useEffect(() => () => { job.current++; stopEngine('analysis') }, [])
+  useEffect(() => () => { job.current++; stopEngine('analysis'); stopEngine('full-analysis') }, [])
 
   function addBranch(steps: string[]) {
     const board = new Chess(fen)
@@ -112,7 +112,7 @@ function Analysis({ id, input, playFrom }: { id: string; input: AnalysisDocument
   const userMoves = archived && !archived.imported ? reportMoves.filter(m => m.color === archived.config.player) : reportMoves
   const accuracy = userMoves.length ? (userMoves.reduce((sum, row) => sum + row.accuracy, 0) / userMoves.length).toFixed(1) : '—'
   function fullReport() {
-    if (busy) { job.current++; stopEngine('analysis'); setProgress(undefined); return }
+    if (busy) { job.current++; stopEngine('full-analysis'); setProgress(undefined); return }
     const run = ++job.current
     setProgress(0)
     fail('')

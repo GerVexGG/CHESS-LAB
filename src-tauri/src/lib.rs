@@ -1,9 +1,19 @@
 mod database;
 mod engine;
+mod llm;
+mod uci;
 
 use tauri::Manager;
 
 fn portable_data() -> Option<std::path::PathBuf> {
+    if cfg!(debug_assertions) {
+        if let Some(folder) = std::env::var_os("CHESS_LAB_DEV_DATA")
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_absolute())
+        {
+            return Some(folder);
+        }
+    }
     let exe = std::env::current_exe().ok()?;
     let folder = exe.parent()?;
     folder
@@ -18,6 +28,7 @@ pub fn run() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(llm::Runtime::default())
         .setup(|app| {
             let local = match portable_data() {
                 Some(folder) => folder,
@@ -41,6 +52,15 @@ pub fn run() {
             engine::cancel_engine,
             engine::expedite_engine,
             engine::engine_status,
+            engine::engine_inventory,
+            engine::engine_diagnostics,
+            engine::stop_engine_tasks,
+            engine::show_engine_folder,
+            llm::ollama_models,
+            llm::ollama_test,
+            llm::ollama_cancel,
+            llm::ollama_cancel_active,
+            llm::ollama_unload,
             local_path,
         ])
         .build(tauri::generate_context!())

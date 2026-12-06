@@ -13,6 +13,9 @@ export const profiles: Record<string, {elo: number; style: Style}> = {
   'Защитник': { elo: 1800, style: { ...neutral, exchange: 82, aggression: 20, sacrifice: 12, risk: 16 } },
   'Гамбист': { elo: 1650, style: { ...neutral, sacrifice: 98, aggression: 90, openness: 90, risk: 85 } },
   'Универсальный игрок': { elo: 1600, style: neutral },
+  'Стратег': { elo: 2000, style: { ...neutral, openness: 24, risk: 32, speed: 40 } },
+  'Хаос': { elo: 1700, style: { ...neutral, aggression: 78, risk: 75, openness: 64, sacrifice: 76 } },
+  'Человекоподобный': { elo: 1500, style: { ...neutral, speed: 62, risk: 35 } },
   'Мастер': { elo: 2300, style: { ...neutral, speed: 32, risk: 13 } },
   'Максимальная сила': { elo: 3100, style: neutral },
 }
@@ -109,7 +112,8 @@ export function gamePgn(game: Game) {
   const side = (color: Color) => {
     if (game.mode === 'manual' || game.mode !== 'engines' && game.config.player === color) return 'Вы'
     const engine = game.mode === 'engines' && color === 'b' ? game.config.blackEngine ?? game.config.engine : game.config.engine
-    return engine === 'maia' ? 'Maia Chess' : 'Stockfish'
+    const name = game.mode === 'engines' && color === 'b' ? game.config.blackEngineName : game.config.engineName
+    return name ?? (engine === 'maia' ? 'Maia Chess' : engine === 'stockfish' ? 'Stockfish' : engine)
   }
   board.setHeader('White', tag(header.White ?? side('w')))
   board.setHeader('Black', tag(header.Black ?? side('b')))

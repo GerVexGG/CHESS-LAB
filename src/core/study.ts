@@ -132,21 +132,21 @@ export function reviewMove(board: Chess, move: Move,
   }
 }
 
-export async function evaluate(fen: string, moves: string[], depth: number, timeMs: number, multiPv = 3) {
+export async function evaluate(fen: string, moves: string[], depth: number, timeMs: number, multiPv = 3, full = false) {
   const board = replay(fen, moves)
   const terminal = automaticOutcome(board)
   if (terminal) return { bestMove: null, lines: [{ depth, pv: [], centipawns: terminal.winner ? null : 0, mate: terminal.winner ? 0 : null }] }
-  return engineSearch('analysis', { fen, moves, depth, timeMs, multiPv })
+  return engineSearch(full ? 'full-analysis' : 'analysis', { fen, moves, depth, timeMs, multiPv })
 }
 
 export async function reviewGame(id: string, fen: string, moves: string[], depth: number, stopped: () => boolean, progress: (n: number) => void): Promise<Review | undefined> {
   const board = replay(fen, moves)
   const history = board.history({ verbose: true })
   const report: MoveReview[] = []
-  let previous = (await evaluate(fen, [], depth, 300, 1)).lines[0]
+  let previous = (await evaluate(fen, [], depth, 300, 1, true)).lines[0]
   for (let i = 0; i < history.length && !stopped(); i++) {
     const move = history[i]
-    const after = (await evaluate(fen, moves.slice(0, i + 1), depth, 300, 1)).lines[0]
+    const after = (await evaluate(fen, moves.slice(0, i + 1), depth, 300, 1, true)).lines[0]
     if (!previous || !after) throw new Error('Движок не прислал оценку хода ' + (i + 1))
     const current = new Chess(move.after)
     const row = reviewMove(current, move, previous, after, i + 1)
@@ -191,5 +191,6 @@ export function gameStats(games: Game[], reviews: Review[], since = 0) {
 
 export function eligibleForRating(game: Game) {
   return !game.imported && !game.unrated && !game.parent && (!game.mode || game.mode === 'versus') &&
-    !game.config.max && game.fen === START && !game.plies.some(ply => ply.source === 'override' || ply.source === 'expedited')
+    ['stockfish', 'maia'].includes(game.config.engine) && !game.config.max && game.fen === START &&
+    !game.plies.some(ply => ply.source === 'override' || ply.source === 'expedited')
 }

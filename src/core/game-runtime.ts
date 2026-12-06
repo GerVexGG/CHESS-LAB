@@ -19,14 +19,19 @@ export function interruptGame(id: string) {
 function processMove(game: Game, background: boolean, immediate = false) {
   const job = { game, background, immediate }
   jobs.set(game.id, job)
-  void opponentMove(game, channelFor(game.id), background, immediate, () => job.immediate).then(uci => {
+  void opponentMove(game, channelFor(game.id), background, immediate, () => job.immediate, () => jobs.get(game.id) === job).then(({ uci, book, key }) => {
     const state = useLab.getState()
     const current = state.games.find(row => row.id === game.id)
     if (jobs.get(game.id) !== job || !current || !running(current) || !sameTurn(current, game) || !engineOwnsTurn(current)) return
     if (!uci) throw new Error('Движок не вернул ход.')
-    const next = moveGame(current, uci, Date.now(), job.immediate ? 'expedited' : 'engine')
+    const fromBook = book.kind === 'book' || book.kind === 'transposition'
+    const next = moveGame(current, uci, Date.now(), job.immediate ? 'expedited' : fromBook ? 'book' : 'engine')
     if (next === current) throw new Error('Движок вернул недопустимый ход.')
-    state.updateGame(next)
+    state.updateGame({ ...next, bookState: book })
+    if (next.plies.length > current.plies.length && current.plies.length < 40) {
+      const row = state.bookVisits.find(row => row.id === key) ?? { id: key, times: 0, moves: {} }
+      state.put('bookVisits', { id: key, times: row.times + 1, moves: { ...row.moves, [uci]: (row.moves[uci] ?? 0) + 1 } })
+    }
     if (state.route === 'game' && state.active === current.id && next.plies.length > current.plies.length) {
       sound(moveCue(gameBoard(next).history({ verbose: true }).at(-1)))
     }

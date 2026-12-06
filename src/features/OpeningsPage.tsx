@@ -4,6 +4,9 @@ import { type Color } from 'chess.js'
 import { fenKey, replay, START, variation } from '../core/chess'
 import { identifyOpening, openingCategories, openingGuide, openingIndex, openingName, openingStyles } from '../core/study'
 import { displayScore, engineSearch, stopEngine } from '../core/engine'
+import { parsePgn } from '../core/pgn'
+import { getOpeningBook, type OpeningBook } from '../core/opening-book'
+import { defaultConfig } from '../core/game'
 import { inspectPosition } from '../core/position-report'
 import { analyse, exportFile, useLab } from '../core/store'
 import type { EngineLine, Game, Opening, OpeningProgress } from '../core/types'
@@ -131,9 +134,38 @@ export function OpeningsPage({ playFrom }: { playFrom: (fen: string) => void }) 
   })
   const exportRepertoire = () => exportFile('chess-lab-repertoire.json', JSON.stringify(
     data.filter(o => map.get(o.id)?.repertoire).map(o => ({ id: o.id, name: o.name, eco: o.eco, moves: o.moves, custom: o.custom })), null, 2), 'application/json')
+  const importBookPgn = useFile('.pgn,text/plain', source => {
+    const games = parsePgn(source)
+    let imported = 0
+    for (const game of games) {
+      if (game.fen !== START) continue
+      const main = game.plies.map(row => row.uci)
+      for (const [i, moves] of [main, ...(game.pgn?.branches.map(row => row.moves) ?? [])].entries()) {
+        if (!moves.length) continue
+        const id = crypto.randomUUID()
+        const name = ((game.headers?.Event ?? 'Линия PGN') + (i ? ' · вариант ' + i : '')).slice(0, 100)
+        put('customOpenings', { id, name, moves, eco: game.headers?.ECO || '—', key: fenKey(replay(START, moves).fen()), custom: true })
+        put('openings', { ...defaultProgress(id), repertoire: true })
+        imported++
+      }
+    }
+    notify(imported ? 'Линий в репертуаре: ' + imported : 'Для книги нужны линии из начальной позиции.', imported ? 'ok' : 'error')
+  })
+  function exportBookPgn() {
+    const games = data.filter(row => map.get(row.id)?.repertoire).map(row => {
+      const board = replay(START, row.moves)
+      board.setHeader('Event', row.name.replace(/["\r\n]/g, ' '))
+      board.setHeader('ECO', row.eco)
+      board.setHeader('Result', '*')
+      return board.pgn()
+    })
+    if (games.length) exportFile('chess-lab-repertoire.pgn', games.join('\n\n'))
+    else notify('Добавьте линии в репертуар.', 'error')
+  }
   return <><PageHeader title="Библиотека дебютов" subtitle={data.length ? data.length.toLocaleString('ru') + ' вариантов, репертуар и повторение' : 'Локальный каталог Lichess Chess Openings'}>
     {studying && <button className="secondary" onClick={() => { study(false); setPage(0) }}>К обзору</button>}
-    <button className="secondary" onClick={importRepertoire}><Upload size={16} /> Импорт</button><button className="secondary" onClick={exportRepertoire}><Download size={16} /> Репертуар</button>
+    <button className="secondary" onClick={importRepertoire} title="Импорт репертуара JSON"><Upload size={16} /> JSON</button><button className="secondary" onClick={exportRepertoire} title="Экспорт репертуара JSON"><Download size={16} /> JSON</button>
+    <button className="secondary" onClick={importBookPgn}><Upload size={16} /> Импорт PGN</button><button className="secondary" onClick={exportBookPgn}><Download size={16} /> Экспорт PGN</button>
   </PageHeader>
     {!studying && <div className="filter-bar library-filters">
       <Field label="Поиск"><div className="search"><Search size={16} /><input value={query} placeholder="Название или ECO" onChange={e => { setQuery(e.target.value); setPage(0) }} /></div></Field>
@@ -192,9 +224,23 @@ function OpeningRoom({ opening, all, progress, side, setSide, russian, local, ch
   const [madeError, setMadeError] = useState(false)
   const [complete, setComplete] = useState(false)
   const [panel, showPanel] = useState('study')
+  const [books, setBooks] = useState<readonly OpeningBook[]>()
+  const [bookError, setBookError] = useState('')
+  const custom = useLab(state => state.customOpenings)
+  const progressRows = useLab(state => state.openings)
   const [evaluation, setEvaluation] = useState<{ fen: string; line?: EngineLine; error?: string }>()
   const moves = training ? attempt : opening.moves.slice(0, at)
   const board = replay(START, moves)
+  useEffect(() => {
+    if (panel !== 'book') return
+    let active = true
+    void getOpeningBook(custom).then(rows => { if (active) { setBooks(rows); setBookError('') } })
+      .catch(error => { if (active) setBookError(String(error)) })
+    return () => { active = false }
+  }, [panel, custom])
+  const own = new Set(progressRows.filter(row => row.repertoire).map(row => row.id))
+  const continuationsHere = panel === 'book' ? books?.flatMap(book =>
+    book.options(board, moves, { ...defaultConfig, repertoire: 'personal' }, own)) : undefined
   const san = useMemo(() => variation(START, opening.moves), [opening])
   const text = openingGuide(opening)
   const facts = useMemo(() => inspectPosition(board), [opening, at, attempt, training])
@@ -253,7 +299,7 @@ function OpeningRoom({ opening, all, progress, side, setSide, russian, local, ch
     </div>
     <SplitGrip />
     <section className="panel stack">
-      <div className="segmented">{[['study', 'Линия'], ['ideas', 'Идеи'], ['stats', 'Статистика']].map(([key, label]) =>
+      <div className="segmented">{[['study', 'Линия'], ['ideas', 'Идеи'], ['stats', 'Статистика'], ['book', 'Книга']].map(([key, label]) =>
         <button key={key} className={panel === key ? 'selected' : ''} onClick={() => showPanel(key)}>{label}</button>)}</div>
       {panel === 'ideas' && <div className="stack">
         {russian && openingName(opening) !== opening.name && <p>{opening.name}</p>}
@@ -281,6 +327,18 @@ function OpeningRoom({ opening, all, progress, side, setSide, russian, local, ch
             <div className="record-line" key={elo}><span>{elo}–{elo + 399}</span><strong>{count}</strong></div>) : <p className="small muted">В заголовках PGN нет Elo.</p>}
           <h3>Контроль времени</h3>{[...controls].map(([name, count]) => <div className="record-line" key={name}><span>{name}</span><strong>{count}</strong></div>)}
         </> : <Empty>Импортируйте завершённые партии для статистики этого семейства.</Empty>}
+      </div>}
+      {panel === 'book' && <div className="stack">
+        <h3>Продолжения моего репертуара</h3>
+        {bookError ? <p className="error">{bookError}</p> : !continuationsHere ? <p className="muted">Строим индекс…</p> :
+          continuationsHere.length ? <>
+            <p className="small muted">Вес равен числу совместимых линий. Нажмите ход, чтобы проверить продолжение.</p>
+            {continuationsHere.map((edge, i) => <button className="record-link" key={edge.uci + ':' + i}
+              onClick={() => analyse(START, [...moves, edge.uci])}>
+              <strong>{variation(board.fen(), [edge.uci])[0]}</strong><span>{edge.name}</span><small>{edge.weight}{edge.exact ? '' : ' · транспозиция'}</small>
+            </button>)}
+          </> : <Empty>В вашем репертуаре нет продолжений для этой позиции.</Empty>}
+        <button className="text-button" onClick={() => write({ repertoire: !progress.repertoire })}>{progress.repertoire ? 'Убрать линию из репертуара' : 'Добавить линию в репертуар'}</button>
       </div>}
       {panel === 'study' && <>
       <div className="row wrap">{openingCategories(opening).map(x => <span className="tag" key={x}>{x}</span>)}</div>

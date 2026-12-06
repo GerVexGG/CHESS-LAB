@@ -1,151 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Chess, type Color } from 'chess.js'
-import { Activity, ArrowDownUp, BrainCircuit, ChevronRight, CircleDot, Clock3, Flame, Flag, GitBranch, Lightbulb, Maximize, Pause, Play, Plus, Redo2, RotateCcw, Shield, Shuffle, Swords, Target, Undo2, Upload, Zap } from 'lucide-react'
+import { ArrowDownUp, BrainCircuit, ChevronRight, Cpu, Flag, GitBranch, Lightbulb, Maximize, Pause, Play, Plus, Redo2, RotateCcw, Undo2, Upload } from 'lucide-react'
 import { analyse, exportFile, useLab, copyText } from '../core/store'
-import { clockAt, formatClock, gameBoard, gamePgn, moveGame, newGame, pause, profiles, stepGame } from '../core/game'
+import { clockAt, formatClock, gameBoard, gamePgn, moveGame, newGame, pause, stepGame } from '../core/game'
 import { claimReason, intendedDraws, opposite, play, sideName, START, values, variation } from '../core/chess'
 import { displayScore, engineSearch, score, stopEngine } from '../core/engine'
 import { interruptGame, moveEngineNow } from '../core/game-runtime'
 import { archiveFuture, engineFor, engineOwnsTurn, forkGame } from '../core/workbench'
-import type { EngineId, EngineResult, Game, GameConfig, Guide, PlayMode, Style } from '../core/types'
+import type { EngineResult, Game, Guide } from '../core/types'
 import { Board, BoardNav, Dialog, EvaluationRail, Field, IconButton, NumberField, PageHeader, Piece, Toggle, useFlip, useHotkey } from '../ui/common'
 import { moveCue, sound } from '../ui/sound'
+import { GameSetup, engineName } from './GameSetup'
 import { SplitGrip } from '../ui/SplitGrip'
 
-const styleLabels: Record<keyof Style, string> = {
-  aggression: 'Агрессивность', exchange: 'Размены', sacrifice: 'Жертвы', openness: 'Открытая позиция',
-  risk: 'Риск', mistakes: 'Частота ошибок', speed: 'Скорость решения',
-}
 export const guideLabels: Record<keyof Guide, string> = {
   enabled: 'Учебный режим', best: 'Лучший ход', candidates: 'Сильные ходы', arrows: 'Стрелки на доске',
   attacked: 'Атакованные фигуры', undefended: 'Незащищённые фигуры', blunder: 'Грубые ошибки',
   material: 'Потеря материала', evaluation: 'Оценка позиции', threats: 'Угрозы соперника',
   explanation: 'Объяснение хода', preview: 'Предварительная оценка хода', variations: 'Продолжения',
 }
-const engineName = (id: string) => id === 'maia' ? 'Maia Chess' : 'Stockfish 19'
-const characters = [
-  [CircleDot, 'Первые шаги'], [Target, 'Простые планы'], [Flame, 'Инициатива и атака'],
-  [Zap, 'Острые комбинации'], [Flag, 'Долгосрочный план'], [Shield, 'Устойчивость и размены'],
-  [Swords, 'Активность за материал'], [RotateCcw, 'Сбалансированная игра'], [BrainCircuit, 'Точные решения'], [Activity, 'Полная сила расчёта'],
-] as const
-
-export function GameSetup({ close, initialFen, editing }: { close: () => void; initialFen?: string; editing?: Game }) {
-  const saved = useLab(state => state.settings[0].game)
-  const engines = useLab(state => state.engines)
-  const [config, set] = useState(editing?.config ?? saved)
-  const [control, setControl] = useState<PlayMode>(editing?.mode ?? 'versus')
-  const [color, setColor] = useState<Color | 'random'>((editing?.config ?? saved).player)
-  const [fen, setFen] = useState(initialFen === START ? '' : initialFen ?? '')
-  const [error, fail] = useState('')
-  const available = (engine: EngineId) => engines[engine === 'maia' ? 1 : 0]
-  const canStart = control === 'manual' || available(config.engine) &&
-    (control !== 'engines' || available(config.blackEngine ?? config.engine))
-  const patch = <K extends keyof GameConfig>(key: K, value: GameConfig[K]) => set(current => ({ ...current, [key]: value }))
-  function start() {
-    try {
-      const setup = { ...config, player: color === 'random' ? Math.random() < 0.5 ? 'w' as const : 'b' as const : color,
-        elo: config.engine === 'maia' ? Math.min(1900, Math.max(1100, 1100 + Math.round((config.elo - 1100) / 200) * 200)) : config.elo,
-        max: config.engine === 'stockfish' && config.max }
-      const state = useLab.getState()
-      if (!canStart) return
-      if (editing) {
-        const current = state.games.find(row => row.id === editing.id)
-        if (!current || current.outcome) throw new Error('Эта партия уже завершена.')
-        interruptGame(current.id)
-        state.updateGame({ ...pause(current), config: { ...setup, minutes: current.config.minutes, increment: current.config.increment },
-          mode: control, manualTurn: false, unrated: true })
-        close()
-        return
-      }
-      const game = newGame(setup, fen.trim() || START)
-      if (game.outcome) throw new Error('В этой позиции партия уже окончена.')
-      state.patchSettings({ game: setup })
-      state.runGame({ ...game, mode: control, unrated: control !== 'versus' || undefined, paused: false, anchor: Date.now() })
-      sound('start')
-      close()
-    } catch (error) { fail(String(error)) }
-  }
-  return <Dialog title={editing ? 'Настройки соперника' : 'Новая партия'} close={close}>
-    <div className="modal-body setup-body stack">
-      <Field label="Управление сторонами"><select value={control} onChange={event => setControl(event.target.value as PlayMode)}>
-        <option value="versus">Вы против движка</option><option value="manual">За обе стороны вручную</option><option value="engines">Движок против движка</option>
-      </select></Field>
-      <div className="setup-split">
-        <section className="stack"><h3>{control === 'engines' ? 'Движок за белых' : 'Соперник'}</h3><div className="opponents">
-          {(['stockfish', 'maia'] as const).map(id => <button className={'opponent-card ' + id} key={id} aria-pressed={config.engine === id}
-            onClick={() => patch('engine', id)}><img src={'/brand/' + id + '.svg'} alt="" /><strong>{engineName(id)}</strong>
-            <small>{id === 'stockfish' ? 'Глубокий расчёт' : 'Человеческий стиль'}</small></button>)}
-        </div></section>
-        <section className="stack"><h3>{config.engine === 'maia' ? 'Модель Maia' : 'Сложность'}</h3>
-          {config.engine === 'maia' ? <div className="segmented">{[1100, 1300, 1500, 1700, 1900].map(r =>
-            <button className={Math.min(1900, Math.max(1100, 1100 + Math.round((config.elo - 1100) / 200) * 200)) === r ? 'selected' : ''}
-              key={r} onClick={() => patch('elo', r)}>{r}</button>)}</div> :
-            <>
-              <Field label={config.max ? 'Максимальная сила' : 'Приблизительный Elo · ' + config.elo}><input type="range" min={900} max={3190}
-                value={config.elo} onChange={e => set({ ...config, elo: Number(e.target.value), max: false, profile: config.max ? 'Универсальный игрок' : config.profile })} /></Field>
-              <div className="segmented">{[900, 1400, 1800, 2300, 3000].map(r => <button key={r} className={config.elo === r && !config.max ? 'selected' : ''}
-                onClick={() => set({ ...config, elo: r, max: false, profile: config.max ? 'Универсальный игрок' : config.profile })}>{r}</button>)}</div>
-              {!config.max && <NumberField label="Точный ввод Elo" value={config.elo} min={900} max={3190} onChange={v => patch('elo', v)} />}
-            </>}
-        </section>
-      </div>
-      {control === 'engines' && <Field label="Движок за чёрных"><select value={config.blackEngine ?? config.engine}
-        onChange={e => patch('blackEngine', e.target.value as EngineId)}>
-        <option value="stockfish">Stockfish 19</option><option value="maia">Maia Chess</option>
-      </select></Field>}
-      {config.engine === 'stockfish' && <section className="stack"><h3>Характер соперника</h3><div className="styles-picker">
-        {Object.keys(profiles).map((profile, i) => {
-          const [Icon, purpose] = characters[i]
-          return <button title={purpose} aria-pressed={config.profile === profile} key={profile} onClick={() =>
-            set({ ...config, ...profiles[profile], profile, max: profile === 'Максимальная сила' })}><Icon size={17} /><span>{profile}</span></button>
-        })}</div><small className="muted">{characters[Object.keys(profiles).indexOf(config.profile)]?.[1]}</small></section>}
-      <div className="setup-split"><section className="stack"><h3>{control === 'versus' ? 'Ваш цвет' : 'Ориентация доски'}</h3><div className="color-picker">
-        {(['w', 'b', 'random'] as const).map(id => <button key={id} aria-pressed={color === id} onClick={() => setColor(id)}>
-          {id === 'random' ? <Shuffle size={20} /> : <Piece code={id + 'K'} />}{id === 'random' ? 'Случайный' : sideName(id)}</button>)}</div></section>
-        <section className="stack"><h3>Контроль времени</h3><div className="segmented time-presets">
-          {[[0, 0, 'Без времени'], [3, 2, '3 + 2'], [10, 5, '10 + 5'], [15, 10, '15 + 10']].map(([minutes, increment, label]) =>
-            <button className={config.minutes === minutes && config.increment === increment ? 'selected' : ''} key={label}
-              onClick={() => set({ ...config, minutes: Number(minutes), increment: Number(increment) })}><Clock3 size={13} />{label}</button>)}
-        </div></section></div>
-      <details><summary>Свой контроль времени</summary><div className="form-grid detail-body">
-        <NumberField label="Минуты на сторону" value={config.minutes} min={0} max={180} onChange={v => patch('minutes', v)} />
-        <NumberField label="Добавление, сек." value={config.increment} min={0} max={120} onChange={v => patch('increment', v)} />
-      </div></details>
-      {config.engine === 'stockfish' && <details><summary>Параметры расчёта и стиль</summary>
-        <div className="stack detail-body">
-          <div className="form-grid">
-            <NumberField label="Глубина" value={config.depth} min={1} max={35} onChange={v => patch('depth', v)} />
-            <NumberField label="Обдумывание, мс" value={config.think} min={40} max={30000} step={50} onChange={v => patch('think', v)} />
-            <NumberField label="Потоки" value={config.threads} min={1} max={8} onChange={v => patch('threads', v)} />
-            <NumberField label="Память, МБ" value={config.hash} min={16} max={256} onChange={v => patch('hash', v)} />
-          </div>
-          {!config.max && <>
-            <Field label="Дебютный репертуар"><select value={config.repertoire} onChange={e => patch('repertoire', e.target.value)}>
-              <option value="any">Любой</option><option value="italian">Итальянская партия</option>
-              <option value="queen">Ферзевый гамбит</option><option value="sicilian">Сицилианская защита</option>
-            </select></Field>
-            {Object.entries(styleLabels).map(([key, label]) => {
-              const name = key as keyof Style
-              return <Field key={key} label={label + ' · ' + config.style[name]}><input type="range" min={0} max={100}
-                value={config.style[name]} onChange={e => patch('style', { ...config.style, [name]: Number(e.target.value) })} /></Field>
-            })}
-          </>}
-        </div>
-      </details>}
-      {!editing && <details open={Boolean(initialFen && initialFen !== START) || undefined}><summary>Позиция FEN</summary>
-        <input className="detail-body mono" value={fen} placeholder="Начальная позиция" onChange={e => setFen(e.target.value)} />
-      </details>}
-      <p className="muted small">{config.engine === 'maia' ? 'Maia выбирает ход по политике локальной модели LCZero. Число обозначает обучающую выборку.' : 'Elo и характер приблизительные. Максимальная сила отключает стилизацию и репертуар.'}</p>
-    </div>
-    <footer className="setup-footer">
-      <div><strong>{control === 'manual' ? 'Ручная партия' : control === 'engines' ? engineName(config.engine) + ' · ' + engineName(config.blackEngine ?? config.engine) : engineName(config.engine)}</strong><small>{config.minutes ? config.minutes + ' + ' + config.increment : 'Без времени'}</small></div>
-      {!canStart && <p className="error small">Движок недоступен. Проверьте файлы приложения.</p>}
-      {error && <p className="error small" role="alert">{error}</p>}
-      <button className="primary" disabled={!canStart} onClick={start}><Play size={16} /> {editing ? 'Применить и поставить на паузу' : 'Начать партию'}</button>
-    </footer>
-  </Dialog>
-}
-
 const finishText = (game: Game) => {
   if (!game.outcome) return ''
   if (!game.outcome.winner) return game.outcome.reason === 'Партия прервана' ? 'Партия прервана' : 'Ничья'
@@ -196,6 +69,7 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
   const [confirm, setConfirm] = useState<'resign' | 'restart' | 'side'>()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [alternate, setAlternate] = useState<Game>()
   const [oldLine, setOldLine] = useState<string>()
   const [clockJump, setClockJump] = useState(2)
   const [branching, setBranching] = useState(false)
@@ -333,7 +207,7 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
   const manualSide = (color: Color) => game.mode === 'manual' || game.mode !== 'engines' && color === game.config.player
   const clockRow = (color: Color) => <div className={'player-line duel-player ' + (board.turn() === color && !game.outcome ? 'turn' : '')}>
     <span className={'player-piece ' + color}>{manualSide(color) ? <Piece code={color + 'K'} /> :
-      <img src={'/brand/' + engineFor(game, color) + '.svg'} alt="" />}</span><div className="duel-identity"><strong>{manualSide(color) ? name : engineName(engineFor(game, color))}</strong>
+      ['stockfish','maia'].includes(engineFor(game, color)) ? <img src={'/brand/' + engineFor(game, color) + '.svg'} alt="" /> : <Cpu size={19} />}</span><div className="duel-identity"><strong>{manualSide(color) ? name : engineName(engineFor(game, color))}</strong>
       <small>{sideName(color)}{!manualSide(color) ? ' · ' + (game.config.max ? 'Макс.' : '≈ ' + game.config.elo) : ''}</small></div>
     <div className="captured" aria-label="Взятые фигуры">{captures.filter(move => move.color === color).map(move =>
       <span key={move.before}><Piece code={opposite(color) + move.captured!.toUpperCase()} /></span>)}
@@ -379,6 +253,9 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
           <small>{game.outcome?.reason ?? (game.paused ? 'Партия сохранена' : sideName(board.turn()) + ' ходят')}</small></div>
         {error && <p className="error">{error}</p>}
         {pending && <p className="muted">Проверяем ход…</p>}
+        {game.bookState && <small className="muted" title={game.bookState.name}>{{
+          book: 'В дебютной книге', transposition: 'Возврат в книгу через транспозицию', out: 'Выход из теории', engine: 'Самостоятельный расчёт'
+        }[game.bookState.kind]}{game.bookState.name ? ' · ' + game.bookState.name : ''}</small>}
         <div className="workspace-tabs" role="tablist" aria-label="Панели партии">{[['moves', 'Ходы'], ['analysis', 'Анализ'], ['assistant', 'Подсказки']].map(([id, title]) =>
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{title}</button>)}</div>
         {tab === 'moves' && <div className="moves-grid duel-moves">{history.map((move, i) => <button key={i} className={current === i + 1 ? 'selected' : ''}
@@ -439,9 +316,11 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
       </section></>}
     </div>
     {editing && <GameSetup editing={game} close={() => setEditing(false)} />}
+    {alternate && <GameSetup branch={alternate} close={() => setAlternate(undefined)} />}
     {branching && <Dialog title="Ветка партии" close={() => setBranching(false)}><div className="modal-body stack">
       <p className="muted">Новая партия унаследует историю и часы на полуходе {current}.</p>
       <button className="primary" onClick={() => { openBranch(); setBranching(false) }}>Создать из этой позиции</button>
+      <button className="secondary" onClick={() => { setAlternate(forkGame(game, current, 'Ветка · другой соперник', guide)); setBranching(false) }}>Выбрать соперника для ветки</button>
       <button className="secondary" onClick={() => { useLab.getState().duplicateTab(game.id); setBranching(false) }}>Дублировать партию</button>
       <div className="row"><NumberField label="Сколько полуходов отменить" value={clockJump} min={1} max={Math.max(1, last)} onChange={setClockJump} />
         <button className="secondary" disabled={!last} onClick={() => { step(-1, clockJump); setBranching(false) }}>Отменить несколько</button></div>

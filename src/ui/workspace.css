@@ -113,6 +113,18 @@ main:is(.page-tactics,.page-endgames,.page-openings) > .segmented { margin-botto
 .editor-palette .black-tools button { background:#415363; }
 .editor-palette .selected { border-color:var(--cyan); }
 .editor-save { align-items:end; }.editor-save .field { flex:1; min-width:0; }.editor-save button { flex:none; }
+.setup-tabs { padding:0 18px; flex:none; }
+.opponent-presets { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:7px; }
+.engine-hub-layout { display:grid; grid-template-columns:minmax(270px,1fr) minmax(350px,1.22fr); align-items:start; gap:13px; }
+.engine-cards { display:grid; gap:7px; }
+.engine-card { display:grid; grid-template-columns:32px minmax(0,1fr) auto; align-items:center; text-align:left; gap:9px; padding:10px; }
+.engine-card[aria-pressed="true"] { border-color:var(--cyan); background:linear-gradient(145deg,var(--surface),var(--panel-bg)); }
+.engine-card small,.engine-task small { display:block; color:var(--muted); }
+.engine-detail .engine-path { overflow-wrap:anywhere; }
+.engine-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:8px 12px; }
+.uci-log { color:var(--muted); min-height:140px; max-height:calc(100vh - 320px); overflow:auto; font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.llm-settings { max-width:720px; }
+@media (max-width:900px) { .engine-hub-layout { grid-template-columns:1fr; } }
 @media (max-width:1020px) { .app:not(.panels-unpinned) .split-grip { display:none; }.workspace { gap:8px; }.editor-palette { flex-wrap:wrap; }.editor-palette .piece-row { min-width:135px; } }
 @media (max-height:730px) {
   main:is(.page-game,.page-analysis,.page-openings,.page-tactics,.page-endgames,.page-editor,.page-compare,.page-import) { padding-block:8px 6px; gap:5px; }

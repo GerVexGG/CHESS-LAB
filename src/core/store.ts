@@ -4,7 +4,7 @@ import { defaultConfig, pause } from './game'
 import { lookDefaults } from '../ui/appearance'
 import { START } from './chess'
 import { addTab, closeTab, emptyDesk, forkGame } from './workbench'
-import type { AnalysisDocument, Attempt, Desk, DeskTab, EndgameResult, Game, Guide, Opening, OpeningProgress, Position, Review, Route, Settings } from './types'
+import type { AnalysisDocument, Attempt, BookVisit, Desk, DeskTab, EndgameResult, EngineEntry, Game, Guide, Opening, OpeningProgress, OpponentPreset, Position, Review, Route, Settings } from './types'
 
 export const guideDefaults: Guide = {
   enabled: false, best: true, candidates: true, arrows: true, attacked: false, undefended: false,
@@ -18,14 +18,18 @@ export const defaults: Settings = {
   keys: { fullscreen: 'F11', flip: 'f', pause: ' ' }, game: defaultConfig, pieces: 'classic', showPanel: true,
   look: lookDefaults,
   backgroundGames: false, concealThemes: false, pinnedPanels: true,
+  limits: { threads: 10, memory: 768, parallel: 3 },
+  llm: { url: 'http://127.0.0.1:11434', model: '', timeout: 35000, keepAlive: 0 },
 }
 
 interface Collections {
   games: Game; settings: Settings; attempts: Attempt; openings: OpeningProgress; customOpenings: Opening; positions: Position; reviews: Review; endgames: EndgameResult; desks: Desk
+  engineEntries: EngineEntry; opponentPresets: OpponentPreset; bookVisits: BookVisit
 }
 type Collection = keyof Collections
 type Records = { [K in Collection]: Collections[K][] }
-const empty: Records = { games: [], settings: [defaults], attempts: [], openings: [], customOpenings: [], positions: [], reviews: [], endgames: [], desks: [emptyDesk] }
+const empty: Records = { games: [], settings: [defaults], attempts: [], openings: [], customOpenings: [], positions: [], reviews: [], endgames: [], desks: [emptyDesk],
+  engineEntries: [], opponentPresets: [], bookVisits: [] }
 const browserKey = 'chess-lab-workspace'
 let writes: Promise<unknown> = Promise.resolve()
 
@@ -41,6 +45,7 @@ export function flush() { return writes }
 type Workspace = Records & {
   route: Route; active: string | null; analysis: AnalysisDocument | null; comparison: [string, string] | null;
   editorFen: string; puzzleId?: string; puzzleTheme?: string; ready: boolean; engines: [boolean, boolean]; error: string;
+  engineInventory: EngineEntry[];
   notice: { message: string; type: 'ok' | 'error'; key: number } | null;
   go: (route: Route) => void; notify: (message: string, type?: 'ok' | 'error') => void;
   put: <K extends Collection>(collection: K, item: Collections[K], snapshot?: Collections[K]) => void;
@@ -62,7 +67,7 @@ const writeBrowser = () => {
 }
 
 export const useLab = create<Workspace>((set, get) => ({
-  ...empty, route: 'home', active: null, analysis: null, comparison: null, editorFen: '', ready: false, engines: [false, false], error: '', notice: null,
+  ...empty, route: 'home', active: null, analysis: null, comparison: null, editorFen: '', ready: false, engines: [false, false], engineInventory: [], error: '', notice: null,
   go: route => {
     const state = get()
     if (route === 'analysis' || route === 'game') {
@@ -98,7 +103,8 @@ export const useLab = create<Workspace>((set, get) => ({
     const existing = desk.tabs.find(tab => tab.kind === 'game' && tab.gameId === game.id)
     if (existing) { state.focusTab(existing.id); return }
     state.put('desks', addTab(desk, { id: game.id, kind: 'game', gameId: game.id,
-      title: game.title ?? (game.config.engine === 'maia' ? 'Партия · Maia' : 'Партия · Stockfish') }))
+      title: game.title ?? (game.mode === 'manual' ? 'Ручная партия' : 'Партия · ' +
+        (game.config.engineName ?? getEngine(game.config.engine, state)?.name ?? game.config.engine)) }))
     state.focusTab(game.id)
   },
   focusTab: id => {
@@ -200,6 +206,7 @@ export async function loadWorkspace() {
       ...defaults, ...saved, guide: { ...guideDefaults, ...saved?.guide },
       game: { ...defaultConfig, ...saved?.game, style: { ...defaultConfig.style, ...saved?.game?.style } },
       keys: { ...defaults.keys, ...saved?.keys }, look: { ...lookDefaults, ...saved?.look },
+      limits: { ...defaults.limits, ...saved?.limits }, llm: { ...defaults.llm, ...saved?.llm },
     }] })
     const state = useLab.getState()
     const desk = state.desks[0]
@@ -210,11 +217,24 @@ export async function loadWorkspace() {
     useLab.setState({ desks: [{ ...desk, tabs, selected: selected?.id ?? null, closed: desk.closed.filter(exists) }],
       active: selected?.kind === 'game' ? selected.gameId : latest?.id ?? null,
       analysis: selected?.kind === 'analysis' ? selected.document : null })
-    if (isTauri()) useLab.setState({ engines: await invoke('engine_status') })
+    if (isTauri()) {
+      const [engines, engineInventory] = await Promise.all([invoke<[boolean, boolean]>('engine_status'), invoke<EngineEntry[]>('engine_inventory')])
+      useLab.setState({ engines, engineInventory })
+    }
     useLab.setState({ ready: true, error: '' })
   } catch (error) {
     useLab.setState({ error: String(error), ready: true })
   }
+}
+
+export function getEngineEntries(state = useLab.getState()) {
+  const entries = new Map(state.engineInventory.map(row => [row.id, row]))
+  for (const row of state.engineEntries) entries.set(row.id, row)
+  return [...entries.values()].filter(row => !row.removed)
+}
+
+export function getEngine(id: string, state = useLab.getState()) {
+  return state.engineEntries.find(row => row.id === id) ?? state.engineInventory.find(row => row.id === id)
 }
 
 export function exportFile(name: string, content: string, type = 'text/plain') {

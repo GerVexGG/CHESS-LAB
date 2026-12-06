@@ -1,18 +1,36 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { Chess } from 'chess.js'
-import { opposite, play, replay, START, values } from './chess'
-import { clockAt } from './game'
-import type { EngineId, EngineLine, EngineResult, Game, GameConfig } from './types'
-import { useLab } from './store'
+import { opposite, play, replay, values } from './chess'
+import { clockAt, pause } from './game'
+import type { EngineEntry, EngineId, EngineLine, EngineResult, Game, GameConfig, ResourceLimits } from './types'
+import { getEngine, useLab } from './store'
 import { engineFor } from './workbench'
+import { chooseBookMove, getOpeningBook, positionKey, weightedChoice } from './opening-book'
 
-type Channel = 'game' | 'analysis' | 'coach' | 'compare-left' | 'compare-right' | `game:${string}`
+export type Channel = 'game' | 'analysis' | 'coach' | 'compare-left' | 'compare-right' | 'diagnostic' | 'full-analysis' | `game:${string}`
 type Request = {
   engine: EngineId; fen: string; moves: string[]; depth: number; timeMs: number; multiPv: number;
   threads: number; hash: number; elo?: number; skill?: number; roots?: string[]; syzygy?: string;
+  entry?: EngineEntry; priority?: number; limits?: ResourceLimits;
+  ollamaAddress?: string;
 }
 const cache = new Map<string, EngineResult>()
 const jobs = new Map<Channel, string>()
+
+export interface EngineAdapter {
+  search(channel: Channel, request: Pick<Request, 'fen'> & Partial<Request>, cached?: boolean): Promise<EngineResult>
+  cancel(channel: Channel): void
+  restart(engine: EngineId): Promise<void>
+}
+
+export const localEngine: EngineAdapter = {
+  search: engineSearch,
+  cancel: stopEngine,
+  async restart(engine) {
+    cache.clear()
+    await invoke('stop_engine_tasks', { engine })
+  },
+}
 
 export async function engineSearch(channel: Channel, partial: Pick<Request, 'fen'> & Partial<Request>, cached = true) {
   if (!isTauri()) throw new Error('Для UCI-движка запустите приложение Windows.')
@@ -20,6 +38,13 @@ export async function engineSearch(channel: Channel, partial: Pick<Request, 'fen
     engine: 'stockfish', moves: [], depth: 14, timeMs: 600, multiPv: 3, threads: 2,
     hash: 64, syzygy: useLab.getState().settings[0].syzygy, ...partial,
   }
+  request.entry ??= getEngine(request.engine)
+  if (request.entry?.threadLimit) request.threads = Math.min(request.threads, request.entry.threadLimit)
+  if (request.entry?.hashLimit) request.hash = Math.min(request.hash, request.entry.hashLimit)
+  request.limits ??= useLab.getState().settings[0].limits
+  if (request.entry?.adapter === 'leela') request.ollamaAddress = useLab.getState().settings[0].llm.url
+  request.priority ??= channel === 'diagnostic' || channel === 'coach' ? 1 : channel === 'full-analysis' ? 3 : channel.startsWith('game') ? 0 : 2
+  if (request.entry?.disabled || request.entry?.removed) throw new Error('Движок отключён в библиотеке.')
   const key = JSON.stringify(request)
   const result = cached ? cache.get(key) : undefined
   if (result) return result
@@ -48,6 +73,16 @@ export function stopEngine(channel: Channel) {
 
 export function stopAllEngines() {
   for (const channel of jobs.keys()) stopEngine(channel)
+}
+
+export function stopCalculations() {
+  const state = useLab.getState()
+  for (const game of state.games) if (game.anchor !== null) state.updateGame(pause(game))
+  stopAllEngines()
+  if (isTauri()) {
+    void invoke('stop_engine_tasks', { engine: null }).catch(console.error)
+    void invoke('ollama_cancel_active').catch(console.error)
+  }
 }
 
 export async function expediteEngine(channel: Channel) {
@@ -81,7 +116,7 @@ export function chooseStyleMove(board: Chess, lines: EngineLine[], config: GameC
   const color = board.turn()
   const candidates = lines.flatMap(line => {
     const loss = score(top) - score(line)
-    if (loss > allowed) return []
+    if (loss > Math.min(allowed, config.maxLoss ?? 180)) return []
     const child = new Chess(board.fen())
     const move = play(child, line.pv[0])
     if (!move) return []
@@ -93,43 +128,96 @@ export function chooseStyleMove(board: Chess, lines: EngineLine[], config: GameC
     const open = move.piece === 'p' && (move.from[0] === 'd' || move.from[0] === 'e') ? 1 : captures && move.piece === 'p' ? 0.7 : 0
     const exchange = captures && replies.some(reply => reply.to === move.to && reply.captured) ? 1 : 0
     const threat = move.san.includes('+') ? 1 : replies.length <= 15 ? 0.3 : 0
+    const development = ['b', 'n'].includes(move.piece) && move.from[1] === (color === 'w' ? '1' : '8') ? 1 : 0
     const preference = (style.aggression - 50) * (threat * 0.7 + (captures ? 0.25 : 0)) +
       (style.exchange - 50) * exchange + (style.openness - 50) * open +
-      (style.sacrifice - 50) * Math.min(1, sacrifice / 3)
+      (style.sacrifice - 50) * Math.min(1, sacrifice / 3) + development * (style.openness > 50 ? 8 : 15)
     return [{ uci: line.pv[0], weight: preference - (slip ? -0.7 * loss : Math.abs(loss - target)) }]
   })
-  return candidates.sort((a, b) => b.weight - a.weight)[0]?.uci ?? top.pv[0]
+  const sorted = candidates.sort((a, b) => b.weight - a.weight)
+  const diversity = (config.diversity ?? 0) / 100
+  if (!diversity || config.policy === 'strong' || random() >= diversity) return sorted[0]?.uci ?? top.pv[0]
+  const softness = config.policy === 'random' ? 108 : config.policy === 'risk' ? 85 : 38
+  return weightedChoice(sorted, candidate => Math.exp(Math.max(-12, (candidate.weight - sorted[0].weight) / softness)), random)?.uci ?? top.pv[0]
 }
 
-const repertoires: Record<string, string[][]> = {
-  italian: [['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6']],
-  queen: [['d2d4', 'd7d5', 'c2c4', 'e7e6'], ['d2d4', 'g8f6', 'c2c4', 'e7e6']],
-  sicilian: [['e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4', 'f3d4', 'g8f6']],
+type TurnChoice = {
+  uci: string | null; key: string; book: NonNullable<Game['bookState']>
 }
 
-export async function opponentMove(game: Game, channel: Channel = 'game', background = false, immediate = false, expedited = () => immediate) {
+export async function opponentMove(game: Game, channel: Channel = 'game', background = false, immediate = false,
+  expedited = () => immediate, valid = () => true) {
   const { config } = game
   const moves = game.plies.map(step => step.uci)
   const { depth, threads, hash, elo, style, max } = config
   const board = replay(game.fen, moves)
   const engine = engineFor(game, board.turn())
+  const state = useLab.getState()
+  const entry = getEngine(engine, state)
+  const fixedOptions = game.mode === 'engines' && board.turn() === 'b' ? config.blackNativeOptions : config.nativeOptions
+  const key = engine + '|' + positionKey(board)
+  const visits = state.bookVisits.find(row => row.id === key)
   const model = Math.min(1900, Math.max(1100, 1100 + Math.round((elo - 1100) / 200) * 200))
   const budget = Math.round(config.think * (max || engine === 'maia' ? 1 : 1.5 - style.speed / 100))
   const remaining = config.minutes ? clockAt(game, board.turn(), Date.now())[board.turn()] : 30_000
-  const timeMs = Math.max(40, Math.min(30_000, budget, Math.floor(remaining - 220)))
-  if (!immediate && !max && engine === 'stockfish' && game.fen === START) {
-    const lines = repertoires[config.repertoire] ?? []
-    const recipe = lines.find(line => moves.length < line.length && moves.every((move, index) => move === line[index]))
-    if (recipe) return recipe[moves.length]
+  const timeMs = Math.max(40, Math.min(30_000, config.timePolicy === 'clock' ? Math.min(budget, remaining / 30) : budget, Math.floor(remaining - 220)))
+  const hasBook = !max && !immediate && config.repertoire !== 'any'
+  if (hasBook) {
+    const books = await getOpeningBook(state.customOpenings)
+    if (!valid()) throw Error('cancelled')
+    const personal = new Set(state.openings.filter(row => row.repertoire).map(row => row.id))
+    const options = books.flatMap(book => book.options(board, moves, config, personal, visits))
+    const rare = ['anti', 'adaptive'].includes(config.repertoire) || ['anti', 'rare'].includes(config.policy ?? '')
+    const picked = chooseBookMove(options, config.repertoire === 'random', rare)
+    if (picked && !expedited()) {
+      let accepted = true
+      if ((config.bookGuard ?? 0) > 0) {
+        const basis = { fen: game.fen, moves, depth: 13, timeMs: background ? 115 : 200, multiPv: 1, threads: 1, hash: 16 }
+        const base = await engineSearch(channel, basis)
+        if (!valid()) throw Error('cancelled')
+        const candidate = await engineSearch(channel, { ...basis, roots: [picked.uci] })
+        accepted = Boolean(base.lines[0] && candidate.lines[0] && score(base.lines[0]) - score(candidate.lines[0]) <= config.bookGuard!)
+      }
+      if (accepted && !expedited()) return { uci: picked.uci, key, book: { kind: picked.exact ? 'book' : 'transposition', name: picked.name } } satisfies TurnChoice
+    }
   }
-  const styled = !max && !immediate && engine === 'stockfish'
+  if (!valid()) throw Error('cancelled')
+  const styled = !max && !immediate && entry?.adapter !== 'maia' && entry?.adapter !== 'maia3' &&
+    (engine === 'stockfish' && config.diversity === undefined || (config.diversity ?? 0) > 0 && config.policy !== 'strong')
+  const guard = entry?.adapter === 'maia3' && config.humanGuard && !max && !immediate && !background
   const result = await engineSearch(channel, {
-    engine, fen: game.fen, moves, depth: background ? Math.min(depth, 12) : depth,
+    engine, entry: entry && fixedOptions ? { ...entry, options: fixedOptions } : entry,
+    fen: game.fen, moves, depth: background ? Math.min(depth, 12) : depth, priority: background ? 4 : 0,
     timeMs: immediate ? Math.min(timeMs, 100) : background ? Math.min(timeMs, 300) : timeMs,
-    multiPv: styled ? 6 : 1, threads: background ? 1 : threads, hash: background ? 16 : hash,
-    elo: engine === 'maia' ? model : styled && elo >= 1320 ? elo : undefined,
-    skill: styled && elo < 1320 ? Math.round(Math.max(0, (elo - 900) / 105)) : undefined,
+    multiPv: styled ? 6 : guard ? 4 : 1, threads: background ? 1 : threads, hash: background ? 16 : hash,
+    elo: engine === 'maia' ? model : !max && (elo >= 1320 || entry?.adapter === 'maia3') ? elo : undefined,
+    skill: !max && elo < 1320 ? Math.round(Math.max(0, (elo - 900) / 105)) : undefined,
   }, false)
-  if (expedited()) return result.lines[0]?.pv[0] ?? result.bestMove
-  return styled ? chooseStyleMove(board, result.lines, config, result.bestMove) ?? result.bestMove : result.bestMove
+  if (guard && !expedited() && valid() && result.bestMove) {
+    const check = { fen: game.fen, moves, depth: 14, timeMs: 160, multiPv: 1, threads: 1, hash: 16 }
+    const reference = (await engineSearch(channel, check)).lines[0]
+    const preferred = [...new Set([result.bestMove, ...result.lines.map(line => line.pv[0])])]
+      .filter(uci => board.moves({ verbose: true }).some(move => move.lan === uci))
+    if (reference) {
+      for (const uci of preferred) {
+        if (!valid()) throw Error('cancelled')
+        if (expedited()) break
+        const candidate = (await engineSearch(channel, { ...check, roots: [uci] })).lines[0]
+        if (candidate && score(reference) - score(candidate) <= (config.maxLoss ?? 110)) {
+          return { uci, key, book: { kind: hasBook ? 'out' : 'engine' } } satisfies TurnChoice
+        }
+      }
+      return { uci: reference.pv[0], key, book: { kind: hasBook ? 'out' : 'engine' } } satisfies TurnChoice
+    }
+  }
+  const lines = result.lines.filter(row => {
+    if (!visits || !['anti', 'rare'].includes(config.policy ?? '') || !styled) return true
+    if (score(result.lines[0]) - score(row) > (config.maxLoss ?? 110)) return false
+    return (visits.moves[row.pv[0]] ?? 0) < (visits.moves[result.lines[0]?.pv[0]] ?? 0) || row === result.lines[0]
+  })
+  const alternate = styled && ['anti', 'rare'].includes(config.policy ?? '') && lines.length > 1 && Math.random() < (config.diversity ?? 0) / 100 ?
+    weightedChoice(lines, line => 1 / (1 + (visits?.moves[line.pv[0]] ?? 0)) ** 2)?.pv[0] : undefined
+  const uci = expedited() ? result.lines[0]?.pv[0] ?? result.bestMove : alternate ??
+    (styled ? chooseStyleMove(board, lines, config, result.bestMove) ?? result.bestMove : result.bestMove)
+  return { uci, key, book: { kind: hasBook ? 'out' : 'engine' } } satisfies TurnChoice
 }

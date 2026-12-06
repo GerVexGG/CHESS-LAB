@@ -12,16 +12,19 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   Activity, BarChart3, BookOpen, BrainCircuit, ChevronRight, CircleHelp, Crosshair, GitCompare,
   Flag, FolderClock, LayoutGrid, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Square, Upload,
-  Swords, Wrench, X, type LucideIcon,
+  Cpu, GitBranch, Power, Swords, Wrench, X, type LucideIcon,
 } from 'lucide-react'
 import { flush, loadWorkspace, useLab } from './core/store'
 import { pause } from './core/game'
-import { stopAllEngines } from './core/engine'
+import { stopAllEngines, stopCalculations } from './core/engine'
 import { startGameRuntime } from './core/game-runtime'
-import type { Route } from './core/types'
+import { forkGame } from './core/workbench'
+import type { Game, Route } from './core/types'
 import { Dialog, en, IconButton, useHotkey } from './ui/common'
 import { Dashboard } from './features/Dashboard'
-import { GamePage, GameSetup } from './features/GamePage'
+import { GamePage } from './features/GamePage'
+import { GameSetup } from './features/GameSetup'
+import { EngineHub } from './features/EngineHub'
 import { AnalysisPage } from './features/AnalysisPage'
 import { OpeningsPage } from './features/OpeningsPage'
 import { EndgamesPage, TacticsPage } from './features/Training'
@@ -42,6 +45,7 @@ const progressNavigation: [Route, string, string, LucideIcon][] = [
   ['coach', 'Тренер', 'Coach', BrainCircuit], ['history', 'История', 'History', FolderClock],
   ['stats', 'Статистика', 'Statistics', BarChart3],
   ['import', 'Импорт', 'Import', Upload], ['compare', 'Сравнение', 'Compare', GitCompare],
+  ['engines', 'Движки', 'Engines', Cpu],
 ]
 
 function App() {
@@ -51,6 +55,7 @@ function App() {
   const config = settings[0]
   const native = isTauri()
   const [setup, setSetup] = useState<string | false>(false)
+  const [opponent, setOpponent] = useState<{ game: Game; panel: string; branch?: boolean }>()
   const [help, setHelp] = useState(false)
   const [commands, showCommands] = useState(false)
   const [focus, setFocus] = useState(false)
@@ -61,6 +66,11 @@ function App() {
   const theme = config.theme === 'dark' ? 'Midnight' : config.theme === 'graphite' ? 'Obsidian' : config.theme
   const tr = (ru: string, english: string) => en(config.language, ru, english)
   const openSetup = (fen?: string) => setSetup(typeof fen === 'string' ? fen : '')
+  const activeGame = useLab(state => state.games.find(row => row.id === state.active))
+  function changeOpponent(panel: string, branch = false) {
+    if (!activeGame || activeGame.outcome && !branch) return
+    setOpponent({ game: branch ? forkGame(activeGame, activeGame.viewPly ?? activeGame.plies.length, 'Ветка · новый соперник') : activeGame, panel, branch })
+  }
   const activeEngineCount = engines.filter(Boolean).length
   const desktop = () => getCurrentWindow()
   const full = () => {
@@ -126,7 +136,7 @@ function App() {
     home: <Dashboard openSetup={openSetup} />, game: <GamePage openSetup={openSetup} focus={focus} concentrate={() => void concentrate()} />, analysis: <AnalysisPage playFrom={openSetup} />,
     openings: <OpeningsPage playFrom={openSetup} />, tactics: <TacticsPage playFrom={openSetup} />, endgames: <EndgamesPage playFrom={openSetup} />,
     editor: <EditorPage playFrom={openSetup} />, coach: <CoachPage />, history: <HistoryPage />, stats: <StatsPage />, settings: <SettingsPage />,
-    import: <ImportPage playFrom={openSetup} />, compare: <ComparePage playFrom={openSetup} />,
+    import: <ImportPage playFrom={openSetup} />, compare: <ComparePage playFrom={openSetup} />, engines: <EngineHub />,
   }
   return <div className={'app theme-' + theme + ' backdrop-' + (look.backdrop ?? 'gradient') + (config.pinnedPanels ? '' : ' panels-unpinned') + (config.sidebar ? '' : ' rail') + (look.compact ? ' compact' : '') + (focus ? ' concentration' : '') + (!duration ? ' reduced' : '')}
     style={{
@@ -172,10 +182,21 @@ function App() {
       </div>
     </div>
     {setup !== false && <GameSetup initialFen={setup} close={() => setSetup(false)} />}
+    {opponent && <GameSetup initialPanel={opponent.panel} editing={opponent.branch ? undefined : opponent.game}
+      branch={opponent.branch ? opponent.game : undefined} close={() => setOpponent(undefined)} />}
     {commands && <Commands close={() => showCommands(false)} commands={[
       { label: 'Новая партия', run: () => openSetup(), icon: Plus, section: 'Действие' },
       { label: 'Импорт FEN / PGN', run: () => go('import'), icon: Upload, section: 'Действие' },
       { label: 'Полноэкранный режим', run: full, icon: Maximize, section: 'Окно' },
+      { label: 'Открыть менеджер движков', run: () => go('engines'), icon: Cpu, section: 'Действие' },
+      { label: 'Остановить вычисления', run: stopCalculations, icon: Power, section: 'Действие' },
+      ...(activeGame && !activeGame.outcome ? [
+        { label: 'Сменить движок', run: () => changeOpponent('engine'), icon: Cpu, section: 'Партия' },
+        { label: 'Настроить соперника', run: () => changeOpponent('engine'), icon: Settings, section: 'Партия' },
+        { label: 'Выбрать дебют', run: () => changeOpponent('book'), icon: BookOpen, section: 'Партия' },
+        { label: 'Изменить уровень', run: () => changeOpponent('engine'), icon: Activity, section: 'Партия' },
+        { label: 'Создать ветку с другим движком', run: () => changeOpponent('engine', true), icon: GitBranch, section: 'Партия' },
+      ] : []),
       ...[...mainNavigation, ...progressNavigation].map(([id, ru, english, icon]) => ({ label: tr(ru, english), icon, run: () => go(id), section: 'Раздел' })),
       ...recent.flatMap(id => {
         const entry = [...mainNavigation, ...progressNavigation].find(row => row[0] === id)
@@ -185,7 +206,7 @@ function App() {
       { label: 'Справка', run: () => setHelp(true), icon: CircleHelp, section: 'Раздел' },
     ]} />}
     {help && <Dialog title={tr('О CHESS LAB', 'About CHESS LAB')} close={() => setHelp(false)}><div className="modal-body stack">
-      <div className="help-brand"><img src="/brand/mark.svg" alt="" /><div><strong>CHESS LAB 1.2</strong><p className="muted">{tr('Шахматная студия', 'Chess studio')}</p></div></div>
+      <div className="help-brand"><img src="/brand/mark.svg" alt="" /><div><strong>CHESS LAB 1.3.0-dev</strong><p className="muted">{tr('Шахматная студия', 'Chess studio')}</p></div></div>
       <div className="tag">{activeEngineCount}/2 {tr('движка доступны', 'engines available')}</div>
       <button className="secondary" onClick={() => { setHelp(false); go('import') }}>{tr('Импорт FEN / PGN', 'Import FEN / PGN')}</button>
       <div className="help-keys"><kbd>Ctrl K</kbd> Команды <kbd>F11</kbd> Экран <kbd>F</kbd> Перевернуть доску</div>
