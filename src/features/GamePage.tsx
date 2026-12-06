@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Chess, type Color } from 'chess.js'
-import { ArrowDownUp, BrainCircuit, ChevronRight, Clock3, Flag, Lightbulb, Pause, Play, Plus, Redo2, RotateCcw, Undo2, Upload } from 'lucide-react'
+import { Activity, ArrowDownUp, BrainCircuit, ChevronRight, CircleDot, Clock3, Flame, Flag, Lightbulb, Maximize, Pause, Play, Plus, Redo2, RotateCcw, Shield, Shuffle, Swords, Target, Undo2, Upload, Zap } from 'lucide-react'
 import { analyse, exportFile, useLab, copyText } from '../core/store'
 import { clockAt, flag, formatClock, gameBoard, gamePgn, moveGame, newGame, parsePgn, pause, profiles, stepGame } from '../core/game'
-import { claimReason, intendedDraws, opposite, play, sideName, START, validatePosition, variation } from '../core/chess'
+import { claimReason, intendedDraws, opposite, play, sideName, START, validatePosition, values, variation } from '../core/chess'
 import { displayScore, engineSearch, opponentMove, score, stopEngine } from '../core/engine'
 import type { EngineResult, Game, GameConfig, Guide, Style } from '../core/types'
-import { Board, BoardNav, Dialog, Empty, Field, IconButton, NumberField, PageHeader, Piece, Toggle, useFile, useFlip, useHotkey } from '../ui/common'
+import { Board, BoardNav, Dialog, Empty, EvaluationRail, Field, IconButton, NumberField, PageHeader, Piece, Toggle, useFile, useFlip, useHotkey } from '../ui/common'
+import { moveCue, sound } from '../ui/sound'
 
 const styleLabels: Record<keyof Style, string> = {
   aggression: 'Агрессивность', exchange: 'Размены', sacrifice: 'Жертвы', openness: 'Открытая позиция',
@@ -19,6 +20,11 @@ export const guideLabels: Record<keyof Guide, string> = {
   explanation: 'Объяснение хода', preview: 'Предварительная оценка хода', variations: 'Продолжения',
 }
 const engineName = (id: string) => id === 'maia' ? 'Maia Chess' : 'Stockfish 19'
+const characters = [
+  [CircleDot, 'Первые шаги'], [Target, 'Простые планы'], [Flame, 'Инициатива и атака'],
+  [Zap, 'Острые комбинации'], [Flag, 'Долгосрочный план'], [Shield, 'Устойчивость и размены'],
+  [Swords, 'Активность за материал'], [RotateCcw, 'Сбалансированная игра'], [BrainCircuit, 'Точные решения'], [Activity, 'Полная сила расчёта'],
+] as const
 
 export function GameSetup({ close, initialFen }: { close: () => void; initialFen?: string }) {
   const saved = useLab(state => state.settings[0].game)
@@ -37,35 +43,49 @@ export function GameSetup({ close, initialFen }: { close: () => void; initialFen
       if (game.outcome) throw new Error('В этой позиции партия уже окончена.')
       useLab.getState().patchSettings({ game: setup })
       useLab.getState().runGame({ ...game, paused: false, anchor: Date.now() })
+      sound('start')
       close()
     } catch (error) { fail(String(error)) }
   }
   return <Dialog title="Новая партия" close={close}>
-    <div className="modal-body stack">
-      <div className="form-grid">
-        <Field label="Движок"><select value={config.engine} onChange={e => patch('engine', e.target.value as GameConfig['engine'])}>
-          <option value="stockfish">Stockfish 19</option><option value="maia">Maia Chess · LCZero</option>
-        </select></Field>
-        <Field label="Ваш цвет"><select value={color} onChange={e => setColor(e.target.value as typeof color)}>
-          <option value="w">Белые</option><option value="b">Чёрные</option><option value="random">Случайный</option>
-        </select></Field>
-        {config.engine === 'stockfish' && <Field label="Характер соперника"><select value={config.profile} onChange={e => {
-          const profile = e.target.value
-          set({ ...config, ...profiles[profile], profile, max: profile === 'Максимальная сила' })
-        }}>{Object.keys(profiles).map(profile => <option key={profile}>{profile}</option>)}</select></Field>}
-        {config.engine === 'maia' ? <Field label="Модель Maia"><select value={Math.min(1900, Math.max(1100, 1100 + Math.round((config.elo - 1100) / 200) * 200))}
-          onChange={e => patch('elo', Number(e.target.value))}>{[1100, 1300, 1500, 1700, 1900].map(r => <option key={r}>{r}</option>)}</select></Field>
-          : !config.max && <NumberField label="Приблизительный Elo" value={config.elo} min={900} max={3190} onChange={v => patch('elo', v)} />}
+    <div className="modal-body setup-body stack">
+      <div className="setup-split">
+        <section className="stack"><h3>Соперник</h3><div className="opponents">
+          {(['stockfish', 'maia'] as const).map(id => <button className={'opponent-card ' + id} key={id} aria-pressed={config.engine === id}
+            onClick={() => patch('engine', id)}><img src={'/brand/' + id + '.svg'} alt="" /><strong>{engineName(id)}</strong>
+            <small>{id === 'stockfish' ? 'Глубокий расчёт' : 'Человеческий стиль'}</small></button>)}
+        </div></section>
+        <section className="stack"><h3>{config.engine === 'maia' ? 'Модель Maia' : 'Сложность'}</h3>
+          {config.engine === 'maia' ? <div className="segmented">{[1100, 1300, 1500, 1700, 1900].map(r =>
+            <button className={Math.min(1900, Math.max(1100, 1100 + Math.round((config.elo - 1100) / 200) * 200)) === r ? 'selected' : ''}
+              key={r} onClick={() => patch('elo', r)}>{r}</button>)}</div> :
+            <>
+              <Field label={config.max ? 'Максимальная сила' : 'Приблизительный Elo · ' + config.elo}><input type="range" min={900} max={3190}
+                value={config.elo} onChange={e => set({ ...config, elo: Number(e.target.value), max: false, profile: config.max ? 'Универсальный игрок' : config.profile })} /></Field>
+              <div className="segmented">{[900, 1400, 1800, 2300, 3000].map(r => <button key={r} className={config.elo === r && !config.max ? 'selected' : ''}
+                onClick={() => set({ ...config, elo: r, max: false, profile: config.max ? 'Универсальный игрок' : config.profile })}>{r}</button>)}</div>
+              {!config.max && <NumberField label="Точный ввод Elo" value={config.elo} min={900} max={3190} onChange={v => patch('elo', v)} />}
+            </>}
+        </section>
       </div>
-      <div className="segmented">
-        {[[0, 0, 'Без времени'], [3, 2, '3 + 2'], [10, 5, '10 + 5'], [15, 10, '15 + 10']].map(([minutes, increment, label]) =>
-          <button className={config.minutes === minutes && config.increment === increment ? 'selected' : ''} key={label}
-            onClick={() => set({ ...config, minutes: Number(minutes), increment: Number(increment) })}>{label}</button>)}
-      </div>
-      <div className="form-grid">
+      {config.engine === 'stockfish' && <section className="stack"><h3>Характер соперника</h3><div className="styles-picker">
+        {Object.keys(profiles).map((profile, i) => {
+          const [Icon, purpose] = characters[i]
+          return <button title={purpose} aria-pressed={config.profile === profile} key={profile} onClick={() =>
+            set({ ...config, ...profiles[profile], profile, max: profile === 'Максимальная сила' })}><Icon size={17} /><span>{profile}</span></button>
+        })}</div><small className="muted">{characters[Object.keys(profiles).indexOf(config.profile)]?.[1]}</small></section>}
+      <div className="setup-split"><section className="stack"><h3>Ваш цвет</h3><div className="color-picker">
+        {(['w', 'b', 'random'] as const).map(id => <button key={id} aria-pressed={color === id} onClick={() => setColor(id)}>
+          {id === 'random' ? <Shuffle size={20} /> : <Piece code={id + 'K'} />}{id === 'random' ? 'Случайный' : sideName(id)}</button>)}</div></section>
+        <section className="stack"><h3>Контроль времени</h3><div className="segmented time-presets">
+          {[[0, 0, 'Без времени'], [3, 2, '3 + 2'], [10, 5, '10 + 5'], [15, 10, '15 + 10']].map(([minutes, increment, label]) =>
+            <button className={config.minutes === minutes && config.increment === increment ? 'selected' : ''} key={label}
+              onClick={() => set({ ...config, minutes: Number(minutes), increment: Number(increment) })}><Clock3 size={13} />{label}</button>)}
+        </div></section></div>
+      <details><summary>Свой контроль времени</summary><div className="form-grid detail-body">
         <NumberField label="Минуты на сторону" value={config.minutes} min={0} max={180} onChange={v => patch('minutes', v)} />
         <NumberField label="Добавление, сек." value={config.increment} min={0} max={120} onChange={v => patch('increment', v)} />
-      </div>
+      </div></details>
       {config.engine === 'stockfish' && <details><summary>Параметры расчёта и стиль</summary>
         <div className="stack detail-body">
           <div className="form-grid">
@@ -91,45 +111,42 @@ export function GameSetup({ close, initialFen }: { close: () => void; initialFen
         <input className="detail-body mono" value={fen} placeholder="Начальная позиция" onChange={e => setFen(e.target.value)} />
       </details>
       <p className="muted small">{config.engine === 'maia' ? 'Maia выбирает ход по политике локальной модели LCZero. Число обозначает обучающую выборку.' : 'Elo и характер приблизительные. Максимальная сила отключает стилизацию и репертуар.'}</p>
-      {!engines[config.engine === 'maia' ? 1 : 0] && <p className="error">Движок недоступен. Проверьте файлы нативного приложения.</p>}
-      {error && <p className="error">{error}</p>}
-      <button className="primary" disabled={!engines[config.engine === 'maia' ? 1 : 0]} onClick={start}><Play size={16} /> Начать партию</button>
     </div>
+    <footer className="setup-footer">
+      <div><strong>{engineName(config.engine)}</strong><small>{config.minutes ? config.minutes + ' + ' + config.increment : 'Без времени'}</small></div>
+      {!engines[config.engine === 'maia' ? 1 : 0] && <p className="error small">Движок недоступен. Проверьте файлы приложения.</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
+      <button className="primary" disabled={!engines[config.engine === 'maia' ? 1 : 0]} onClick={start}><Play size={16} /> Начать партию</button>
+    </footer>
   </Dialog>
-}
-
-function moveSound(capture: boolean) {
-  const { sounds, volume } = useLab.getState().settings[0]
-  if (!sounds || !volume) return
-  try {
-    const audio = new AudioContext()
-    const oscillator = audio.createOscillator()
-    const gain = audio.createGain()
-    oscillator.type = 'triangle'
-    oscillator.frequency.setValueAtTime(capture ? 280 : 470, audio.currentTime)
-    oscillator.frequency.exponentialRampToValueAtTime(135, audio.currentTime + 0.065)
-    gain.gain.setValueAtTime(volume / 520, audio.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.08)
-    oscillator.connect(gain).connect(audio.destination)
-    oscillator.start()
-    oscillator.stop(audio.currentTime + 0.085)
-    oscillator.onended = () => void audio.close().catch(() => undefined)
-    void audio.resume().catch(() => audio.close())
-    setTimeout(() => { if (audio.state !== 'closed') void audio.close().catch(() => undefined) }, 450)
-  } catch { /* Sound is optional. */ }
 }
 
 const finishText = (game: Game) => game.outcome ? game.outcome.winner === game.config.player ? 'Победа' :
   game.outcome.winner ? 'Поражение' : 'Ничья' : ''
 
-export function GamePage({ openSetup }: { openSetup: (fen?: string) => void }) {
+function DuelClock({ game, color, turn }: { game: Game; color: Color; turn: Color }) {
+  const [now, tick] = useState(Date.now)
+  const running = color === turn && game.anchor !== null && !game.outcome
+  useEffect(() => {
+    if (!running || !game.config.minutes) return
+    tick(Date.now())
+    const timer = setInterval(() => tick(Date.now()), 180)
+    return () => clearInterval(timer)
+  }, [running, game.anchor, game.config.minutes])
+  const remaining = clockAt(game, turn, now)[color]
+  return <time className={'mono clock-face' + (remaining < 30_000 ? ' low' : '')}>{formatClock(remaining)}</time>
+}
+
+type GameLayout = { openSetup: (fen?: string) => void; focus: boolean; concentrate: () => void }
+
+export function GamePage({ openSetup, focus, concentrate }: GameLayout) {
   const active = useLab(state => state.active)
   const game = useLab(state => state.games.find(item => item.id === active))
   const importPgn = useFile('.pgn,text/plain', text => {
     for (const record of parsePgn(text)) useLab.getState().put('games', record)
     useLab.getState().go('history')
   })
-  return game ? <GameRoom key={game.id} game={game} openSetup={openSetup} /> :
+  return game ? <GameRoom key={game.id} game={game} openSetup={openSetup} focus={focus} concentrate={concentrate} /> :
     <><PageHeader title="Игра против движка" subtitle="Stockfish и Maia на вашем компьютере"><button className="primary" onClick={() => openSetup()}><Plus size={17} /> Новая партия</button></PageHeader>
       <div className="workspace"><div className="board-column"><Board fen={START} /></div><div className="panel stack">
         <h2>Первая партия</h2><p className="muted">Выберите движок, цвет и контроль времени.</p>
@@ -138,13 +155,12 @@ export function GamePage({ openSetup }: { openSetup: (fen?: string) => void }) {
       </div></div></>
 }
 
-function GameRoom({ game, openSetup }: { game: Game; openSetup: (fen?: string) => void }) {
+function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: Game }) {
   const update = useLab(state => state.updateGame)
   const settings = useLab(state => state.settings[0])
   const { guide } = settings
   const board = useMemo(() => gameBoard(game), [game.plies, game.fen])
   const [flip, turnBoard] = useFlip(game.config.player === 'b')
-  const [now, setNow] = useState(Date.now())
   const [at, setAt] = useState<number | null>(null)
   const [error, fail] = useState('')
   const [live, setLive] = useState<EngineResult>()
@@ -155,6 +171,11 @@ function GameRoom({ game, openSetup }: { game: Game; openSetup: (fen?: string) =
   const [confirm, setConfirm] = useState<'resign' | 'restart' | 'side'>()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [showPanel, setShowPanel] = useState(settings.showPanel)
+  const [mode, setMode] = useState('classic')
+  const [tab, setTab] = useState('moves')
+  useEffect(() => {
+    if (game.outcome) sound(game.outcome.winner ? game.outcome.winner === game.config.player ? 'win' : 'loss' : 'end')
+  }, [game.outcome])
   const drawMoves = useMemo(() => !game.outcome && board.turn() === game.config.player && !claimReason(board) ?
     intendedDraws(board) : [], [board, game.outcome, game.config.player])
   const current = at ?? game.plies.length
@@ -162,7 +183,6 @@ function GameRoom({ game, openSetup }: { game: Game; openSetup: (fen?: string) =
   const history = board.history({ verbose: true })
   const fen = current === last ? board.fen() : current ? history[current - 1].after : game.fen
   const canPlay = !game.paused && !game.outcome && current === last && board.turn() === game.config.player
-  const clocks = clockAt(game, board.turn(), now)
   const analyseCurrent = () => analyse(game.fen, game.plies.map(p => p.uci), current, game.id)
   const getGame = () => useLab.getState().games.find(item => item.id === game.id)
   function pauseToggle() {
@@ -179,9 +199,8 @@ function GameRoom({ game, openSetup }: { game: Game; openSetup: (fen?: string) =
     if (game.paused || game.outcome) return
     const interval = setInterval(() => {
       const time = Date.now()
-      setNow(time)
       const currentGame = getGame()
-      if (!currentGame) return
+      if (!currentGame || !currentGame.config.minutes || clockAt(currentGame, board.turn(), time)[board.turn()] > 0) return
       const expired = flag(currentGame, time)
       if (expired !== currentGame) update(expired)
     }, 160)
@@ -202,7 +221,7 @@ function GameRoom({ game, openSetup }: { game: Game; openSetup: (fen?: string) =
       const next = moveGame(currentGame, uci)
       if (next === currentGame) throw new Error('Недопустимый ответ движка.')
       update(next)
-      moveSound(Boolean(gameBoard(next).history({ verbose: true }).at(-1)?.captured))
+      if (next.plies.length > currentGame.plies.length) sound(moveCue(gameBoard(next).history({ verbose: true }).at(-1)))
     }).catch(err => {
       const currentGame = getGame()
       if (active && currentGame) { fail(String(err)); update(pause(currentGame)) }
@@ -243,7 +262,7 @@ function GameRoom({ game, openSetup }: { game: Game; openSetup: (fen?: string) =
     const next = moveGame(currentGame, uci)
     if (next === currentGame) return false
     update(next)
-    moveSound(Boolean(gameBoard(next).history({ verbose: true }).at(-1)?.captured))
+    if (next.plies.length > currentGame.plies.length) sound(moveCue(gameBoard(next).history({ verbose: true }).at(-1)))
     return true
   }
 
@@ -279,6 +298,7 @@ function GameRoom({ game, openSetup }: { game: Game; openSetup: (fen?: string) =
     if (!game.outcome) update({ ...pause(game), outcome: { reason: 'Партия прервана' } })
     const next = newGame(swap ? { ...game.config, player: opposite(game.config.player) } : game.config, game.fen)
     useLab.getState().runGame({ ...next, paused: false, anchor: Date.now() })
+    sound('start')
   }
   const liveLines = live?.lines ?? []
   const showArrows = guide.enabled && guide.arrows && canPlay
@@ -292,40 +312,63 @@ function GameRoom({ game, openSetup }: { game: Game; openSetup: (fen?: string) =
     else if (guide.undefended && piece.type !== 'k' && !board.isAttacked(piece.square, piece.color)) marked[piece.square] = { boxShadow: 'inset 0 0 0 3px #efc579' }
   }
   const name = settings.name
-  const clockRow = (color: Color) => <div className={'player-line ' + (board.turn() === color && !game.outcome ? 'turn' : '')}>
-    <span className={'player-piece ' + color}><Piece code={color + 'K'} /></span><div><strong>{color === game.config.player ? name : engineName(game.config.engine)}</strong>
+  const captures = history.slice(0, current).filter(move => move.captured)
+  const displayedBoard = current === last ? board : new Chess(fen)
+  const material = (color: Color) => displayedBoard.board().flat().reduce((sum, piece) =>
+    sum + (piece?.color === color ? values[piece.type] : 0), 0)
+  const thinking = !game.outcome && !game.paused && board.turn() !== game.config.player
+  const top = guide.enabled && guide.evaluation && current === last ? liveLines[0] : undefined
+  const sign = board.turn() === 'w' ? 1 : -1
+  const clockRow = (color: Color) => <div className={'player-line duel-player ' + (board.turn() === color && !game.outcome ? 'turn' : '')}>
+    <span className={'player-piece ' + color}>{color === game.config.player ? settings.avatar ? <img src={settings.avatar} alt="" /> : <Piece code={color + 'K'} /> :
+      <img src={'/brand/' + game.config.engine + '.svg'} alt="" />}</span><div className="duel-identity"><strong>{color === game.config.player ? name : engineName(game.config.engine)}</strong>
       <small>{sideName(color)}{color !== game.config.player ? ' · ' + (game.config.max ? 'Макс.' : '≈ ' + game.config.elo) : ''}</small></div>
-    {game.config.minutes > 0 && <time className="mono">{formatClock(clocks[color])}</time>}</div>
+    <div className="captured" aria-label="Взятые фигуры">{captures.filter(move => move.color === color).map(move =>
+      <span key={move.before}><Piece code={opposite(color) + move.captured!.toUpperCase()} /></span>)}
+      {material(color) > material(opposite(color)) && <small>+{material(color) - material(opposite(color))}</small>}</div>
+    {color !== game.config.player && thinking && <span className="thinking-dots" aria-label="Движок думает"><i /><i /><i /></span>}
+    {game.config.minutes > 0 && <DuelClock game={game} turn={board.turn()} color={color} />}</div>
+  const sidePanel = showPanel && mode !== 'minimal' && !focus
+  const actions = <div className="game-tools row wrap">
+    <IconButton title="Отменить ход" action={() => { setAt(null); update(stepGame(game, -1)) }} disabled={!last}><Undo2 size={17} /></IconButton>
+    <IconButton title="Повторить ход" action={() => { setAt(null); update(stepGame(game, 1)) }} disabled={!game.future.length}><Redo2 size={17} /></IconButton>
+    <IconButton title="Перезапустить" action={() => game.outcome ? newRound(false) : setConfirm('restart')}><RotateCcw size={17} /></IconButton>
+    <IconButton title="Сменить сторону" action={() => game.outcome ? newRound(true) : setConfirm('side')}><ArrowDownUp size={17} /></IconButton>
+    <IconButton title="Сдаться" disabled={Boolean(game.outcome)} action={() => setConfirm('resign')}><Flag size={17} /></IconButton>
+    <IconButton title="Настройки помощника" action={() => setSettingsOpen(true)}><BrainCircuit size={17} /></IconButton>
+  </div>
   return <><PageHeader title="Игра против движка" subtitle={engineName(game.config.engine) + ' · ' + (game.config.minutes ? game.config.minutes + ' + ' + game.config.increment : 'Без времени')}>
-    <button className="secondary" onClick={() => setShowPanel(v => !v)}>Панель</button>
+    <select aria-label="Вид партии" value={mode} onChange={e => { setMode(e.target.value); setTab(e.target.value === 'lab' ? 'analysis' : 'moves') }}>
+      <option value="classic">Классическая игра</option><option value="lab">Лаборатория</option><option value="minimal">Минимализм</option></select>
+    <button className="secondary" onClick={() => setShowPanel(v => !v)} aria-pressed={showPanel}>Панель</button>
+    <IconButton title={focus ? 'Выйти из концентрации' : 'Концентрация'} action={concentrate}><Maximize size={16} /></IconButton>
     <button className="primary" onClick={() => openSetup()}><Plus size={17} /> Новая партия</button>
   </PageHeader>
-    <div className={'workspace ' + (!showPanel ? 'workspace-solo' : '')}>
-      <div className="board-column">
+    <div className={'workspace game-workspace ' + (!sidePanel ? 'workspace-solo' : '') + (mode === 'lab' ? ' desk-lab' : '')}>
+      <div className="board-column duel-board">
         {clockRow(flip ? 'w' : 'b')}
-        <Board fen={fen} flip={flip} last={history[current - 1]?.lan} canMove={canPlay} playMove={onMove} arrows={arrows} marked={marked} />
+        <div className="board-with-rail"><EvaluationRail value={top ? score(top) * sign : undefined} label={displayScore(top, sign)}
+          visible={guide.enabled && guide.evaluation} flip={flip} />
+          <Board fen={fen} flip={flip} last={history[current - 1]?.lan} canMove={canPlay} playMove={onMove} arrows={arrows} marked={marked}
+            capture={Boolean(history[current - 1]?.captured && current === last)} /></div>
         {clockRow(flip ? 'b' : 'w')}
         <BoardNav current={current} last={last} navigate={n => setAt(n === last ? null : n)} flip={turnBoard}>
           <IconButton title={game.paused ? 'Продолжить' : 'Пауза'} disabled={Boolean(game.outcome)} action={pauseToggle}>{game.paused ? <Play size={17} /> : <Pause size={17} />}</IconButton>
         </BoardNav>
+        {!sidePanel && actions}
       </div>
-      {showPanel && <section className="panel stack">
+      {sidePanel && <section className="panel stack duel-panel">
         <div className="row between"><h2>Партия</h2><span className={'tag ' + (guide.enabled ? 'green' : '')}>{guide.enabled ? 'Обучение' : 'Честная игра'}</span></div>
-        <div className="game-state"><strong>{game.outcome ? finishText(game) : game.paused ? 'Пауза' : canPlay ? 'Ваш ход' : board.turn() === game.config.player ? 'Просмотр истории' : 'Движок думает'}</strong>
+        <div className={'game-state' + (game.outcome ? ' finish-state ' + (game.outcome.winner === game.config.player ? 'victory' : game.outcome.winner ? 'defeat' : 'draw') : '')}><strong>{game.outcome ? finishText(game) : game.paused ? 'Пауза' : canPlay ? 'Ваш ход' : board.turn() === game.config.player ? 'Просмотр истории' : 'Движок думает'}</strong>
           <small>{game.outcome?.reason ?? (game.paused ? 'Партия сохранена' : sideName(board.turn()) + ' ходят')}</small></div>
         {error && <p className="error">{error}</p>}
         {pending && <p className="muted">Проверяем ход…</p>}
-        <div className="moves-grid">{history.map((move, i) => <button key={i} className={current === i + 1 ? 'selected' : ''}
+        <div className="workspace-tabs" role="tablist" aria-label="Панели партии">{[['moves', 'Ходы'], ['analysis', 'Анализ'], ['assistant', 'Подсказки']].map(([id, title]) =>
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{title}</button>)}</div>
+        {tab === 'moves' && <div className="moves-grid duel-moves">{history.map((move, i) => <button key={i} className={current === i + 1 ? 'selected' : ''}
           onClick={() => setAt(i + 1 === last ? null : i + 1)}><small>{i % 2 === 0 ? Math.floor(i / 2) + 1 + '.' : '…'}</small> {move.san}</button>)}
-          {!history.length && <span className="muted">Ходы появятся здесь</span>}</div>
-        <div className="row wrap">
-          <IconButton title="Отменить ход" action={() => { setAt(null); update(stepGame(game, -1)) }} disabled={!last}><Undo2 size={17} /></IconButton>
-          <IconButton title="Повторить ход" action={() => { setAt(null); update(stepGame(game, 1)) }} disabled={!game.future.length}><Redo2 size={17} /></IconButton>
-          <IconButton title="Перезапустить" action={() => game.outcome ? newRound(false) : setConfirm('restart')}><RotateCcw size={17} /></IconButton>
-          <IconButton title="Сменить сторону" action={() => game.outcome ? newRound(true) : setConfirm('side')}><ArrowDownUp size={17} /></IconButton>
-          <IconButton title="Сдаться" disabled={Boolean(game.outcome)} action={() => setConfirm('resign')}><Flag size={17} /></IconButton>
-          <IconButton title="Настройки помощника" action={() => setSettingsOpen(true)}><BrainCircuit size={17} /></IconButton>
-        </div>
+          {!history.length && <span className="muted">Ходы появятся здесь</span>}</div>}
+        {actions}
         {game.paused && !game.outcome && <button className="primary" onClick={pauseToggle}><Play size={16} /> Продолжить</button>}
         {game.outcome && <button className="primary" onClick={() => newRound(true)}><RotateCcw size={16} /> Реванш</button>}
         {!game.outcome && board.turn() === game.config.player && claimReason(board) &&
@@ -334,7 +377,14 @@ function GameRoom({ game, openSetup }: { game: Game; openSetup: (fen?: string) =
           {drawMoves.map(({ move, reason }) => <button className="secondary" key={move.lan} title={reason} onClick={() =>
             update({ ...pause(game), outcome: { reason: reason + ' · намеченный ход ' + move.san } })}>{move.san}</button>)}
         </div></details>}
-        {guide.enabled && <div className="subsection stack">
+        {tab === 'analysis' && <div className="subsection stack">
+          <div className="row between"><h3>Оценка позиции</h3><strong className="mono accent">{displayScore(top, sign)}</strong></div>
+          {!guide.enabled && <p className="muted small">В честной игре оценка и варианты скрыты. Откройте лабораторию для разбора.</p>}
+          {guide.enabled && guide.candidates && liveLines.map(row => <div className="pv-line" key={row.pv[0]}>
+            <span className="mono">{displayScore(row, sign)}</span><span>{variation(fen, row.pv.slice(0, 6)).join(' ')}</span></div>)}
+        </div>}
+        {tab === 'assistant' && !guide.enabled && <button className="secondary" onClick={() => setSettingsOpen(true)}><BrainCircuit size={16} /> Настроить помощника</button>}
+        {tab === 'assistant' && guide.enabled && <div className="subsection stack">
           <div className="row between"><h3>Помощник</h3>{guide.evaluation && <span className="mono accent">{displayScore(liveLines[0], board.turn() === 'w' ? 1 : -1)}</span>}</div>
           {guide.best && <button className="secondary" disabled={!canPlay} onClick={() => {
             setHint(true)

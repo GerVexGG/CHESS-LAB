@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Activity, ArrowRight, BookOpen, ChevronRight, Clock3, Crosshair, Download, Search, Star, Trash2, Upload } from 'lucide-react'
 import { START, replay, sideName, variation } from '../core/chess'
@@ -6,7 +7,7 @@ import { formatClock, gamePgn, parsePgn } from '../core/game'
 import { analyse, exportFile, useLab } from '../core/store'
 import { average, gameStats, identifyOpening, openingIndex, openingName, seriesRating } from '../core/study'
 import type { Game, MoveReview } from '../core/types'
-import { Board, Dialog, Empty, Field, IconButton, PageHeader, useCorpus, useFile, useFlip } from '../ui/common'
+import { Board, Dialog, Empty, Field, IconButton, PageHeader, PositionThumbnail, useCorpus, useFile, useFlip } from '../ui/common'
 
 function outcome(game: Game) {
   if (!game.outcome) return 'Не завершена'
@@ -26,6 +27,14 @@ export function HistoryPage() {
   const [page, setPage] = useState(0)
   const [detail, setDetail] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [menu, setMenu] = useState<{ game: Game; x: number; y: number }>()
+  useEffect(() => {
+    if (!menu) return
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(undefined) }
+    window.addEventListener('keydown', escape)
+    document.querySelector<HTMLButtonElement>('.archive-menu button')?.focus()
+    return () => window.removeEventListener('keydown', escape)
+  }, [menu])
   const record = games.find(g => g.id === detail)
   const [notes, setNotes] = useState('')
   const [tags, setTags] = useState('')
@@ -57,22 +66,34 @@ export function HistoryPage() {
       <Field label="Сортировка"><select value={sort} onChange={e => { setSort(e.target.value); setPage(0) }}>
         <option value="new">Последнее изменение</option><option value="old">Старые первыми</option><option value="length">По длине партии</option></select></Field>
     </div>
-    <section className="panel stack">
-      {!rows.length && <Empty>{games.length ? 'Записей по этому фильтру нет.' : 'Архив заполнится после первой партии. Можно импортировать PGN.'}</Empty>}
+    <section className="panel stack history-library">
+      {!rows.length && <div className="archive-empty"><BookOpen size={38} /><Empty>{games.length ? 'Записей по этому фильтру нет.' : 'Архив заполнится после первой партии. Можно импортировать PGN.'}</Empty></div>}
       {rows.slice(current * 28, (current + 1) * 28).map(game => {
         const debut = identifyOpening(game, openings)
-        return <div className="history-row" key={game.id}>
+        return <div className="history-row" key={game.id} onContextMenu={event => {
+          event.preventDefault()
+          setMenu({ game, x: Math.max(8, Math.min(event.clientX, innerWidth - 212)), y: Math.max(8, Math.min(event.clientY, innerHeight - 139)) })
+        }}>
           <IconButton title={game.favorite ? 'Убрать из избранного' : 'В избранное'} action={() => put('games', { ...game, favorite: !game.favorite })}>
             <Star size={17} fill={game.favorite ? 'currentColor' : 'none'} /></IconButton>
           <button className="history-record" onClick={() => { setDetail(game.id); setNotes(game.notes); setTags(game.tags.join(', ')) }}>
-            <strong>{gameName(game)}</strong><small>{debut ? debut.eco + ' · ' + openingName(debut) : game.config.minutes ? game.config.minutes + ' + ' + game.config.increment : 'Без времени'}</small>
-            <span className="tag">{outcome(game)}</span><time>{new Date(game.created).toLocaleDateString()}</time><ChevronRight size={16} />
+            <PositionThumbnail fen={replay(game.fen, game.plies.map(p => p.uci)).fen()} />
+            <span className="history-title"><strong>{gameName(game)}</strong><small>{debut ? debut.eco + ' · ' + openingName(debut) : game.config.minutes ? game.config.minutes + ' + ' + game.config.increment : 'Без времени'}</small></span>
+            <span className={'tag ' + (outcome(game) === 'Победа' ? 'positive' : outcome(game) === 'Поражение' ? 'danger' : '')}>{outcome(game)}</span><time>{new Date(game.created).toLocaleDateString()}</time><ChevronRight size={16} />
           </button></div>
       })}
       {rows.length > 28 && <div className="board-nav"><button className="text-button" disabled={!current} onClick={() => setPage(current - 1)}>Назад</button>
         <span className="mono muted">{current + 1} / {Math.ceil(rows.length / 28)}</span>
         <button className="text-button" disabled={(current + 1) * 28 >= rows.length} onClick={() => setPage(current + 1)}>Далее</button></div>}
     </section>
+    {menu && createPortal(<>
+      <div className="archive-menu-dismiss" onClick={() => setMenu(undefined)} onContextMenu={event => { event.preventDefault(); setMenu(undefined) }} />
+      <div className="archive-menu panel" aria-label="Действия с партией" style={{ left: menu.x, top: menu.y }}>
+        <button onClick={() => { analyse(menu.game.fen, menu.game.plies.map(p => p.uci), undefined, menu.game.id); setMenu(undefined) }}><Activity size={16} /> Анализ</button>
+        <button onClick={() => { put('games', { ...menu.game, favorite: !menu.game.favorite }); setMenu(undefined) }}><Star size={16} /> {menu.game.favorite ? 'Убрать из избранного' : 'В избранное'}</button>
+        <button onClick={() => { exportFile('chess-lab-' + menu.game.id.slice(0, 8) + '.pgn', gamePgn(menu.game)); setMenu(undefined) }}><Download size={16} /> Скачать PGN</button>
+      </div>
+    </>, document.querySelector('.app') ?? document.body)}
     {record && <Dialog title={gameName(record)} close={() => setDetail('')}><div className="modal-body stack">
       <div className="row wrap"><span className="tag">{outcome(record)}</span><span className="tag">{record.plies.length} полуходов</span>{record.elapsed > 0 && <span className="tag mono">{formatClock(record.elapsed)}</span>}</div>
       <Field label="Теги через запятую"><input value={tags} onChange={e => setTags(e.target.value)} /></Field>
@@ -94,6 +115,7 @@ export function HistoryPage() {
 
 export function StatsPage() {
   const { games, reviews, attempts, openings, endgames } = useLab()
+  const motion = useLab(state => state.settings[0].look.motion)
   const [days, setDays] = useState(0)
   const { data } = useCorpus('openings')
   const index = useMemo(() => openingIndex(data), [data])
@@ -122,18 +144,18 @@ export function StatsPage() {
   </PageHeader>
     <div className="segmented below-small">{[[0, 'Всё время'], [7, '7 дней'], [30, '30 дней'], [90, '90 дней']].map(([value, name]) =>
       <button key={name} className={days === value ? 'selected' : ''} onClick={() => setDays(Number(value))}>{name}</button>)}</div>
-    <div className="stats-metrics">{[
+    <div className="stats-overview"><div className="rating-medallion" aria-label="Локальный рейтинг"><strong>{all.rated ? all.rating : '—'}</strong><small>Локальный рейтинг</small></div><div className="stats-metrics">{[
       ['Завершено партий', stats.games.length], ['Победы / поражения / ничьи', stats.wins + ' / ' + stats.losses + ' / ' + stats.draws],
-      ['Средняя точность', stats.accuracy == null ? '—' : stats.accuracy.toFixed(1) + '%'], ['Локальный рейтинг', all.rated ? all.rating : '—'],
-    ].map(([title, value]) => <div className="panel metric" key={title}><small>{title}</small><strong>{value}</strong></div>)}</div>
-    <section className="panel stack below"><h2><Activity size={18} /> Динамика</h2>
+      ['Средняя точность', stats.accuracy == null ? '—' : stats.accuracy.toFixed(1) + '%'],
+    ].map(([title, value]) => <div className="metric" key={title}><small>{title}</small><strong>{value}</strong></div>)}</div></div>
+    <section className="panel stack below stats-chart"><h2><Activity size={18} /> Динамика</h2>
       {curve.length ? <div className="chart"><ResponsiveContainer><AreaChart data={curve}>
-        <CartesianGrid stroke="#263230" vertical={false} /><XAxis dataKey="number" stroke="#80918c" />
-        <YAxis yAxisId="elo" stroke="#80918c" domain={['dataMin - 20', 'dataMax + 20']} />
-        <YAxis yAxisId="accuracy" orientation="right" domain={[0, 100]} stroke="#80918c" />
-        <Tooltip contentStyle={{ background: '#171b1c', borderColor: '#313c3c' }} /><Legend />
-        {all.rated && <Area yAxisId="elo" name="Локальный рейтинг" dataKey="rating" stroke="#c6f47d" fill="#c6f47d1f" />}
-        <Area yAxisId="accuracy" name="Точность, %" dataKey="accuracy" stroke="#68d1ac" fill="#68d1ac1c" />
+        <CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="number" stroke="var(--muted)" />
+        <YAxis yAxisId="elo" stroke="var(--muted)" domain={['dataMin - 20', 'dataMax + 20']} />
+        <YAxis yAxisId="accuracy" orientation="right" domain={[0, 100]} stroke="var(--muted)" />
+        <Tooltip contentStyle={{ background: 'var(--panel-bg)', borderColor: 'var(--line)' }} /><Legend />
+        {all.rated && <Area yAxisId="elo" name="Локальный рейтинг" dataKey="rating" stroke="var(--accent)" fill="#c6f47d1f" isAnimationActive={motion > 0} animationDuration={450 * motion / 100} />}
+        <Area yAxisId="accuracy" name="Точность, %" dataKey="accuracy" stroke="var(--cyan)" fill="#68d1ac1c" isAnimationActive={motion > 0} animationDuration={450 * motion / 100} />
       </AreaChart></ResponsiveContainer></div> : <Empty>Динамика появится после завершённых партий.</Empty>}
       <p className="muted small">Начальная отметка локального рейтинга — 1200. Он учитывает завершённые стандартные партии против соперников с оценённым Elo. Точность — средняя величина 100 × exp(−потеря оценки / 260).</p>
     </section>

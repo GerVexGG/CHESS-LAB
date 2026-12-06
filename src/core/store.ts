@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { defaultConfig, pause } from './game'
+import { lookDefaults } from '../ui/appearance'
 import type { Attempt, EndgameResult, Game, Guide, Opening, OpeningProgress, Position, Review, Route, Settings } from './types'
 
 export const guideDefaults: Guide = {
@@ -9,10 +10,11 @@ export const guideDefaults: Guide = {
 }
 
 export const defaults: Settings = {
-  id: 'default', name: 'Игрок', avatar: '', accent: '#cef685', theme: 'dark', light: '#ced8c4', dark: '#56776b',
+  id: 'default', name: 'Игрок', avatar: '', accent: '#b6f75a', theme: 'Midnight', light: '#d6d9dc', dark: '#637b8b',
   boardScale: 100, panel: 332, notation: true, last: true, legal: true, sounds: true, volume: 35,
   animation: 160, drag: true, sidebar: true, language: 'ru', syzygy: '', guide: guideDefaults,
   keys: { fullscreen: 'F11', flip: 'f', pause: ' ' }, game: defaultConfig, pieces: 'classic', showPanel: true,
+  look: lookDefaults,
 }
 
 interface Collections {
@@ -96,7 +98,7 @@ export async function loadWorkspace() {
     useLab.setState({ ...empty, ...records, settings: [{
       ...defaults, ...saved, guide: { ...guideDefaults, ...saved?.guide },
       game: { ...defaultConfig, ...saved?.game, style: { ...defaultConfig.style, ...saved?.game?.style } },
-      keys: { ...defaults.keys, ...saved?.keys },
+      keys: { ...defaults.keys, ...saved?.keys }, look: { ...lookDefaults, ...saved?.look },
     }] })
     const latest = useLab.getState().games.filter(g => !g.imported && !g.outcome).sort((a, b) => b.updated - a.updated)[0]
     if (latest) useLab.setState({ active: latest.id })

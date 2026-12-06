@@ -1,4 +1,4 @@
-# Сторонние компоненты CHESS LAB 1.0
+# Сторонние компоненты CHESS LAB 1.1
 
 | Компонент | Источник и условия |
 | --- | --- |
@@ -7,10 +7,13 @@
 | Maia Chess | GPL-3.0 по репозиторию [CSSLab/maia-chess](https://github.com/CSSLab/maia-chess/tree/749204cf5979ce7f8b0412e804a4ee7c83c49ff8). Веса Maia-1100, 1300, 1500, 1700 и 1900 поставляются в оригинальном формате. Публикация McIlroy-Young и соавт., 2020, *Aligning Superhuman AI with Human Behavior: Chess as a Model System*. |
 | Lichess Chess Openings | CC0 1.0. [Каталог](https://github.com/lichess-org/chess-openings/tree/48a8c0e733facfdc9a3723fe882e51ec28014074) преобразован из TSV в JSON с ходами UCI и ключами позиции. |
 | Lichess Puzzles | CC0 1.0. [База задач](https://database.lichess.org/#puzzles), выборка из дампа от 1 декабря 2026 года. Сохранены идентификатор, FEN, последовательность UCI, рейтинг и темы. Первый ход в строке задаёт позицию задачи. |
-| Фигуры Cburnett | Colin M. L. Burnett. CC BY-SA 3.0, одна из доступных лицензий на [исходный набор Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces). Использована [версия SVG из Lichess](https://github.com/lichess-org/lila/tree/master/public/piece/cburnett), файлы показаны без правок. |
+| Classic | Chessnut, Alexis Luengas, Apache 2.0. [Исходники](https://github.com/LexLuengas/chessnut-pieces). |
+| Modern и Royal | Spatial и Fantasy, Maurizio Monge, MIT. [Исходники](https://github.com/maurimo/chess-art). |
+| Neo | Firi, James Faure, CC BY 4.0. [Исходники](https://github.com/jfaure/Firi-pieceset). |
+| Minimal | Shapes, flugsio, CC BY-SA 4.0. [Исходники](https://github.com/flugsio/chess_shapes). |
 | Manrope Variable и IBM Plex Mono | SIL OFL 1.1. Шрифты упакованы локально через Fontsource. Тексты OFL находятся в каталоге licenses/npm. |
 | Microsoft Edge WebView2 Evergreen Runtime | Автономный распространяемый пакет Microsoft входит в установщик. [Условия и поставка](https://developer.microsoft.com/microsoft-edge/webview2/). |
 
-Точные версии и тексты лицензий зависимостей JavaScript и Rust собраны в `resources/licenses`. Для сборки приложения зафиксированы `package-lock.json` и `src-tauri/Cargo.lock`. SQLite распространяется как общественное достояние.
+SVG фигур взяты без изменений из [Lichess, коммит 3e63b61](https://github.com/lichess-org/lila/tree/3e63b616e06d8fe01321ba10ebbdfbb7b81b1468/public/piece). Тексты лицензий находятся в `resources/licenses/visual`. Точные версии и тексты лицензий зависимостей JavaScript и Rust собраны в `resources/licenses`. Для сборки приложения зафиксированы `package-lock.json` и `src-tauri/Cargo.lock`. SQLite распространяется как общественное достояние. Звуки синтезируются приложением. Иллюстрация главной сгенерирована для CHESS LAB.
 
-При передаче Windows-бинарников приложите `CHESS-LAB-1.0.0-engine-sources.zip` из того же комплекта или обеспечьте эквивалентный доступ к соответствующим исходникам двигателей. Исходный архив содержит сборочные файлы, точную сеть Stockfish и оригинальные источники LCZero и Maia.
+При передаче Windows-бинарников приложите `CHESS-LAB-1.1.0-engine-sources.zip` из того же комплекта или обеспечьте эквивалентный доступ к соответствующим исходникам движков. Исходный архив содержит сборочные файлы, точную сеть Stockfish и оригинальные источники LCZero и Maia.

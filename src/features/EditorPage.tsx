@@ -76,7 +76,7 @@ export function EditorPage({ playFrom }: { playFrom: (fen: string) => void }) {
     <button className="secondary" onClick={() => load(START)}><RotateCcw size={16} /> Начальная позиция</button>
     <button className="secondary" onClick={() => { setGrid({}); setRights(''); setEp('-'); setHalf('0'); setFull('1') }}><Eraser size={16} /> Очистить</button>
   </PageHeader>
-    <div className="workspace"><div className="board-column">
+    <div className="workspace editor-workspace"><div className="board-column editor-board">
       <Board position={grid} flip={flip} rawDrop={drop} onRightClick={at => drop(at, null)}
         marked={source ? { [source]: { boxShadow: 'inset 0 0 0 3px #ddf18d' } } : {}}
         rawClick={at => {

@@ -37,11 +37,21 @@ Receive-Asset 'https://raw.githubusercontent.com/OpenMathLib/OpenBLAS/develop/LI
 foreach ($letter in 'a', 'b', 'c', 'd', 'e') {
   Receive-Asset "$book/$letter.tsv" ".downloads/openings/$letter.tsv"
 }
-foreach ($color in 'w', 'b') {
-  foreach ($piece in 'P', 'N', 'B', 'R', 'Q', 'K') {
-    Receive-Asset "https://raw.githubusercontent.com/lichess-org/lila/master/public/piece/cburnett/$color$piece.svg" "public/pieces/$color$piece.svg"
+$pieceSource = 'https://raw.githubusercontent.com/lichess-org/lila/3e63b616e06d8fe01321ba10ebbdfbb7b81b1468/public/piece'
+$pieceSets = @{ classic = 'chessnut'; modern = 'spatial'; neo = 'firi'; royal = 'fantasy'; minimal = 'shapes' }
+foreach ($set in $pieceSets.Keys) {
+  New-Item -ItemType Directory -Force "public/pieces/$set" | Out-Null
+  foreach ($color in 'w', 'b') {
+    foreach ($piece in 'P', 'N', 'B', 'R', 'Q', 'K') {
+      Receive-Asset "$pieceSource/$($pieceSets[$set])/$color$piece.svg" "public/pieces/$set/$color$piece.svg"
+    }
   }
 }
+New-Item -ItemType Directory -Force src-tauri/resources/licenses/visual | Out-Null
+Receive-Asset 'https://raw.githubusercontent.com/LexLuengas/chessnut-pieces/master/LICENSE.txt' 'src-tauri/resources/licenses/visual/Apache-2.0-Chessnut.txt'
+Receive-Asset 'https://raw.githubusercontent.com/maurimo/chess-art/main/LICENSE' 'src-tauri/resources/licenses/visual/MIT-Maurizio-Monge.txt'
+Receive-Asset 'https://creativecommons.org/licenses/by/4.0/legalcode.txt' 'src-tauri/resources/licenses/visual/CC-BY-4.0.txt'
+Receive-Asset 'https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt' 'src-tauri/resources/licenses/visual/CC-BY-SA-4.0.txt'
 node scripts/data.mjs
 if ($LASTEXITCODE) { throw 'Opening data preparation failed.' }
 

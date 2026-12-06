@@ -45,13 +45,22 @@ export function Dialog({ title, children, close }: { title: string; children: Re
   const surface = useRef<HTMLElement>(null)
   const closeRef = useRef(close)
   closeRef.current = close
+  const [closing, setClosing] = useState(false)
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const dismiss = () => {
+    if (closeTimer.current) return
+    const motion = useLab.getState().settings[0].look.motion
+    if (!motion || matchMedia('(prefers-reduced-motion: reduce)').matches) { closeRef.current(); return }
+    setClosing(true)
+    closeTimer.current = setTimeout(() => closeRef.current(), 135 * motion / 100)
+  }
   useEffect(() => {
     const parent = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    surface.current?.focus()
+    ;(surface.current?.querySelector<HTMLElement>('[data-initial-focus]') ?? surface.current)?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        closeRef.current()
+        dismiss()
       }
       if (event.key !== 'Tab') return
       const controls = [...(surface.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]') ?? [])]
@@ -63,11 +72,11 @@ export function Dialog({ title, children, close }: { title: string; children: Re
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('keydown', onKey); parent?.focus() }
+    return () => { window.removeEventListener('keydown', onKey); clearTimeout(closeTimer.current); parent?.focus() }
   }, [])
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close() }}>
+  return <div className={'modal-backdrop' + (closing ? ' closing' : '')} onMouseDown={e => { if (e.target === e.currentTarget) dismiss() }}>
     <section className="modal" ref={surface} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
-      <header><h2>{title}</h2><IconButton title="Закрыть" action={close}><X size={17} /></IconButton></header>{children}
+      <header><h2>{title}</h2><IconButton title="Закрыть" action={dismiss}><X size={17} /></IconButton></header>{children}
     </section>
   </div>
 }
@@ -77,32 +86,44 @@ const pieceSymbols: Record<string, string> = {
   bP: '♟', bN: '♞', bB: '♝', bR: '♜', bQ: '♛', bK: '♚',
 }
 
-export function Piece({ code, symbols = false }: { code: string; symbols?: boolean }) {
-  return symbols ? <span className={'piece-symbol ' + code[0]}>{pieceSymbols[code]}</span>
-    : <img className="piece-img" src={'/pieces/' + code + '.svg'} alt="" draggable={false} />
+export function Piece({ code, set }: { code: string; set?: import('../core/types').Settings['pieces'] }) {
+  const saved = useLab(state => state.settings[0].pieces)
+  const theme = set ?? saved
+  return theme === 'symbols' ? <span className={'piece-symbol ' + code[0]}>{pieceSymbols[code]}</span>
+    : <img className="piece-img" src={'/pieces/' + theme + '/' + code + '.svg'} alt="" draggable={false} />
 }
 
-const makePieces = (symbols: boolean): PieceRenderObject =>
-  Object.fromEntries(Object.keys(pieceSymbols).map(code => [code, () => <Piece code={code} symbols={symbols} />]))
-const pieces = makePieces(false)
-const symbols = makePieces(true)
+const pieces: PieceRenderObject = Object.fromEntries(Object.keys(pieceSymbols).map(code => [code, () => <Piece code={code} />]))
 
-export function Board({ fen, position, flip, last, arrows, marked, playMove, canMove, rawClick, rawDrop, onRightClick, title = 'Шахматная доска' }: {
+export function Board({ fen, position, flip, last, arrows, marked, playMove, canMove, rawClick, rawDrop, onRightClick, mini = false, capture = false, title = 'Шахматная доска' }: {
   fen?: string; position?: PositionDataType; flip?: boolean; last?: string; arrows?: Arrow[]; marked?: Record<string, CSSProperties>;
   playMove?: (uci: string) => boolean; canMove?: boolean; rawClick?: (at: string) => void;
-  rawDrop?: (from: string, to: string | null) => boolean; onRightClick?: (at: string) => void; title?: string
+  rawDrop?: (from: string, to: string | null) => boolean; onRightClick?: (at: string) => void; title?: string; mini?: boolean; capture?: boolean
 }) {
   const [selected, select] = useState('')
   const [promotion, setPromotion] = useState<{ from: string; to: string; side: Color }>()
   const config = useLab(state => state.settings[0])
+  const surface = useRef<HTMLDivElement>(null)
+  const beforeFlip = useRef(flip)
+  const motion = config.look.motion / 100
+  useEffect(() => {
+    const changed = beforeFlip.current !== flip
+    beforeFlip.current = flip
+    if (changed && motion && !mini && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      surface.current?.animate([{ opacity: .65, transform: 'scale(.982) rotateY(5deg)' }, { opacity: 1, transform: 'scale(1) rotateY(0)' }],
+        { duration: 170 * motion, easing: 'ease-out' })
+    }
+  }, [flip, motion, mini])
   const board = useMemo(() => fen ? new Chess(fen) : null, [fen])
   const selectedHere = selected && selected.split(':')[0] === fen ? selected.split(':')[1] : ''
   const legal = board && selectedHere ? board.moves({ square: square(selectedHere), verbose: true }) : []
   const squareStyles: Record<string, CSSProperties> = { ...marked }
   if (last && config.last) for (const key of [last.slice(0, 2), last.slice(2, 4)]) {
-    squareStyles[key] = { ...squareStyles[key], backgroundColor: '#bee97395' }
+    squareStyles[key] = { ...squareStyles[key], backgroundImage: 'linear-gradient(#b6f75a62,#70dfb14c)' }
   }
-  if (selectedHere) squareStyles[selectedHere] = { ...squareStyles[selectedHere], boxShadow: 'inset 0 0 0 3px #d7ff9e' }
+  const king = board?.inCheck() ? board.findPiece({ type: 'k', color: board.turn() })[0] : undefined
+  if (king) squareStyles[king] = { ...squareStyles[king], backgroundImage: 'radial-gradient(#ef6674bb, #d32a5355)' }
+  if (selectedHere) squareStyles[selectedHere] = { ...squareStyles[selectedHere], boxShadow: 'inset 0 0 0 3px #65f6d3' }
   if (config.legal) for (const move of legal) squareStyles[move.to] = { ...squareStyles[move.to],
     backgroundImage: move.captured ? 'radial-gradient(circle, transparent 58%, #193c2c77 60%)' : 'radial-gradient(circle, #193c2c88 15%, transparent 17%)',
   }
@@ -117,18 +138,18 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
     select('')
     return playMove(from + to)
   }
-  return <div className="board-shell" aria-label={title} style={{ '--board-scale': config.boardScale / 100 } as CSSProperties}>
-    <div className={'board-surface ' + (config.pieces === 'symbols' ? 'board-symbols' : '')}>
+  return <div className={'board-shell' + (mini ? ' mini-board' : '')} aria-label={title} style={{ '--board-scale': config.boardScale / 100 } as CSSProperties}>
+    <div ref={surface} className={'board-surface ' + (config.pieces === 'symbols' ? 'board-symbols' : '')}>
       <Chessboard options={{
-        position: position ?? fen, boardOrientation: flip ? 'black' : 'white', pieces: config.pieces === 'symbols' ? symbols : pieces,
+        position: position ?? fen, boardOrientation: flip ? 'black' : 'white', pieces,
         darkSquareStyle: { backgroundColor: config.dark }, lightSquareStyle: { backgroundColor: config.light },
         darkSquareNotationStyle: { color: config.light }, lightSquareNotationStyle: { color: config.dark },
         alphaNotationStyle: { fontFamily: 'IBM Plex Mono', fontSize: '11px', fontWeight: 600 },
         numericNotationStyle: { fontFamily: 'IBM Plex Mono', fontSize: '11px', fontWeight: 600 },
         allowDragging: config.drag && Boolean(rawDrop || canMove), allowDragOffBoard: Boolean(rawDrop),
         canDragPiece: ({ square: at }) => Boolean(rawDrop || (board && at && board.get(square(at))?.color === board.turn())),
-        showNotation: config.notation, squareStyles, arrows: arrows ?? [], allowDrawingArrows: !onRightClick,
-        showAnimations: config.animation > 0, animationDurationInMs: config.animation,
+        showNotation: config.notation && !mini, squareStyles, arrows: arrows ?? [], allowDrawingArrows: !onRightClick && !mini,
+        showAnimations: config.animation > 0 && motion > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches, animationDurationInMs: config.animation * motion,
         onSquareClick: ({ square: at }) => {
           if (rawClick) return rawClick(at)
           if (!canMove || !board) return
@@ -139,6 +160,10 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
         onPieceDrop: ({ sourceSquare, targetSquare }) => rawDrop ? rawDrop(sourceSquare, targetSquare)
           : Boolean(targetSquare && move(sourceSquare, targetSquare)),
       }} />
+      {capture && last && <span key={fen} className="capture-flash" aria-hidden="true" style={{
+        left: ((flip ? 7 - 'abcdefgh'.indexOf(last[2]) : 'abcdefgh'.indexOf(last[2])) * 12.5) + '%',
+        top: ((flip ? Number(last[3]) - 1 : 8 - Number(last[3])) * 12.5) + '%',
+      }} />}
     </div>
     {promotion && <Dialog title="Превращение пешки" close={() => setPromotion(undefined)}>
       <div className="piece-picker">{['Q', 'R', 'B', 'N'].map(piece => <button key={piece}
@@ -149,6 +174,47 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
         }}><Piece code={promotion.side + piece} /></button>)}</div>
     </Dialog>}
   </div>
+}
+
+export function EvaluationRail({ value, label, flip, visible = true }: { value?: number; label: string; flip?: boolean; visible?: boolean }) {
+  const percent = value === undefined ? 50 : Math.max(4, Math.min(96, 50 + value / 11))
+  return <div className={'eval-rail' + (flip ? ' reversed' : '') + (visible ? '' : ' hidden-eval')} aria-label="Оценка позиции">
+    <span className="mono">{label}</span><div className="eval-track"><i style={{ height: percent + '%' }} /></div>
+  </div>
+}
+
+export function PositionThumbnail({ fen }: { fen: string }) {
+  const cells = useMemo(() => new Chess(fen).board().flat(), [fen])
+  const { light, dark } = useLab(state => state.settings[0])
+  return <div className="position-thumbnail" aria-hidden="true">{cells.map((piece, i) =>
+    <span key={i} style={{ background: (i + Math.floor(i / 8)) % 2 ? dark : light }}>
+      {piece && <Piece code={piece.color + piece.type.toUpperCase()} />}</span>)}</div>
+}
+
+export function AnimatedNumber({ value }: { value: number }) {
+  const motion = useLab(state => state.settings[0].look.motion)
+  const [number, set] = useState(value)
+  const current = useRef(value)
+  useEffect(() => {
+    const from = current.current
+    if (from === value) return
+    if (!motion || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      current.current = value
+      set(value)
+      return
+    }
+    const start = performance.now()
+    let frame: number
+    const move = (time: number) => {
+      const t = Math.min(1, (time - start) / (155 * motion / 100))
+      current.current = Math.round(from + (value - from) * (1 - (1 - t) ** 3))
+      set(current.current)
+      if (t < 1) frame = requestAnimationFrame(move)
+    }
+    frame = requestAnimationFrame(move)
+    return () => cancelAnimationFrame(frame)
+  }, [value, motion])
+  return <>{number}</>
 }
 
 export function BoardNav({ current, last, navigate, flip, children }: {
@@ -176,8 +242,9 @@ export function useFlip(initial = false) {
 export function useHotkey(key: string, callback: () => void) {
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey ||
-        (event.target as HTMLElement | null)?.closest('input, textarea, select, button, [contenteditable]')) return
+        target?.closest('input, textarea, select, [contenteditable]') || (event.key === ' ' && target?.closest('button'))) return
       if (event.key.toLowerCase() === key.toLowerCase()) {
         event.preventDefault()
         callback()

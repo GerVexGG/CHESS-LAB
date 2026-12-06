@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 import { Chess } from 'chess.js'
 
 const exe = resolve(process.argv[2] ?? 'release/portable/CHESS LAB.exe')
-const downloads = resolve('.downloads/screens')
+const downloads = resolve('.downloads/visual-1.1')
 await mkdir(downloads, { recursive: true })
 const processes = []
 let browser
@@ -75,6 +75,12 @@ async function close(page, child, endpoint) {
 try {
   let { page, child, endpoint } = await connect()
   await page.getByText('Задача дня', { exact: true }).waitFor()
+  await page.keyboard.press('Control+k')
+  await heading(page, 'Командная панель')
+  await page.getByRole('searchbox', { name: 'Поиск команд' }).or(page.getByRole('textbox', { name: 'Поиск команд' })).fill('редактор')
+  await page.keyboard.press('Enter')
+  await heading(page, 'Редактор позиций')
+  await nav(page, 'Обзор')
   await page.getByRole('button', { name: 'Справка', exact: true }).click()
   await page.getByText('2/2 движка доступны').waitFor()
   await page.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()
@@ -152,16 +158,15 @@ try {
   console.log('Editor, opening repertoire, puzzle solution, endgame, archive, coach, statistics, and settings: passed')
   await close(page, child, endpoint)
   ;({ page, child, endpoint } = await connect())
-  await heading(page, 'Привет, Тестовый профиль')
+  await page.getByText('С возвращением, Тестовый профиль', { exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Продолжить партию', exact: true }).count(), 1)
   await nav(page, 'Редактор')
   await page.getByRole('button', { name: 'Проверка SQLite', exact: true }).waitFor()
   await nav(page, 'Играть')
   assert.equal(await page.locator('.moves-grid button').count(), 2)
   await page.getByRole('button', { name: 'Новая партия', exact: true }).click()
-  const selectors = page.getByRole('dialog').getByRole('combobox')
-  await selectors.nth(0).selectOption('maia')
-  await selectors.nth(1).selectOption('b')
+  await page.getByRole('dialog').getByRole('button', { name: /Maia Chess/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Чёрные', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Начать партию', exact: true }).click()
   await page.getByText('Ваш ход', { exact: true }).waitFor({ timeout: 12000 })
   assert.equal(await page.locator('.moves-grid button').count(), 1)

@@ -8,7 +8,7 @@ import { parsePgn } from '../core/game'
 import { analyse, copyText, exportFile, useLab } from '../core/store'
 import { evaluate, reviewGame } from '../core/study'
 import type { EngineResult, Review } from '../core/types'
-import { Board, BoardNav, Dialog, Empty, Field, NumberField, PageHeader, Toggle, useFlip, useHotkey } from '../ui/common'
+import { Board, BoardNav, Dialog, Empty, EvaluationRail, Field, NumberField, PageHeader, Toggle, useFlip, useHotkey } from '../ui/common'
 
 type Branch = { id: string; parent: string; at: number; moves: string[]; label: string }
 
@@ -22,6 +22,8 @@ function Analysis({ input, playFrom }: { input: ReturnType<typeof useLab.getStat
   const start = input?.fen ?? START
   const main = input?.moves ?? []
   const saved = useLab(state => state.reviews.find(review => review.id === input?.gameId))
+  const archived = useLab(state => state.games.find(game => game.id === input?.gameId))
+  const animation = useLab(state => state.settings[0].look.motion)
   const stockfish = useLab(state => state.engines[0])
   const [flip, turn] = useFlip()
   const [branches, setBranches] = useState<Branch[]>([])
@@ -82,8 +84,11 @@ function Analysis({ input, playFrom }: { input: ReturnType<typeof useLab.getStat
   const info = branch === 'main' ? reportMoves.find(row => row.ply === at) : undefined
   const sign = current.turn() === 'w' ? 1 : -1
   const line = result?.lines[0]
-  const pct = line ? Math.max(4, Math.min(96, 50 + score(line) * sign / 10)) : 50
   const chart = reportMoves.map(move => ({ ply: move.ply, score: move.score / 100, san: move.san }))
+  const keyMoments = reportMoves.filter(m => m.loss >= 100).sort((a, b) => b.loss - a.loss).slice(0, 10)
+  const quality = (loss?: number) => loss === undefined ? '' : loss >= 200 ? 'quality-blunder' : loss >= 100 ? 'quality-error' : loss >= 50 ? 'quality-miss' : 'quality-good'
+  const userMoves = archived && !archived.imported ? reportMoves.filter(m => m.color === archived.config.player) : reportMoves
+  const accuracy = userMoves.length ? (userMoves.reduce((sum, row) => sum + row.accuracy, 0) / userMoves.length).toFixed(1) : '—'
   function fullReport() {
     if (busy) { job.current++; stopEngine('analysis'); setProgress(undefined); return }
     const run = ++job.current
@@ -103,14 +108,14 @@ function Analysis({ input, playFrom }: { input: ReturnType<typeof useLab.getStat
     <button className="primary" onClick={fullReport} disabled={!stockfish || !main.length}>{busy ? <Stop size={15} /> : <Activity size={17} />}
       {busy ? 'Остановить · ' + progress + '/' + main.length : 'Разобрать партию'}</button>
   </PageHeader>
-    <div className="workspace">
-      <div className="board-column">
-        <div className="evaluation"><span className="mono">{displayScore(line, sign)}</span><div><i style={{ width: pct + '%' }} /></div></div>
-        <Board fen={fen} flip={flip} last={sequence[at - 1]} canMove={!busy} playMove={uci => addBranch([uci])}
-          arrows={line?.pv.length ? [{ startSquare: line.pv[0].slice(0, 2), endSquare: line.pv[0].slice(2, 4), color: '#b7e879' }] : []} />
+    <div className="workspace analysis-workspace">
+      <div className="board-column analysis-board">
+        <div className="board-with-rail"><EvaluationRail value={line ? score(line) * sign : undefined} label={displayScore(line, sign)} flip={flip} />
+          <Board fen={fen} flip={flip} last={sequence[at - 1]} canMove={!busy} playMove={uci => addBranch([uci])}
+            arrows={line?.pv.length ? [{ startSquare: line.pv[0].slice(0, 2), endSquare: line.pv[0].slice(2, 4), color: '#b7e879' }] : []} /></div>
         <BoardNav current={at} last={sequence.length} navigate={setAt} flip={turn} />
       </div>
-      <div className="panel stack">
+      <div className="panel stack analysis-inspector">
         <div className="row between"><h2>Stockfish 19</h2><span className="tag green">{line ? 'Глубина ' + line.depth : stockfish ? 'Доступен' : 'Недоступен'}</span></div>
         <Toggle label="Непрерывный анализ" value={live} onChange={value => { setRefresh(0); setLive(value) }} />
         <div className="form-grid"><NumberField label="Глубина" value={depth} min={4} max={30} onChange={setDepth} />
@@ -125,10 +130,10 @@ function Analysis({ input, playFrom }: { input: ReturnType<typeof useLab.getStat
             {branches.map(row => <button key={row.id} title={'Ветвь с полухода ' + row.at} className={'text-button ' + (branch === row.id ? 'accent' : '')}
               style={{ paddingLeft: row.parent === 'main' ? 12 : 24 }} onClick={() => { setBranch(row.id); setAt(row.moves.length) }}>↳ {row.at + 1}. {row.label}</button>)}
           </div>}
-          <div className="moves-grid">{variationSan.map((san, i) => <button key={i} className={at === i + 1 ? 'selected' : ''} title={reportMoves[i]?.label}
+          <div className="moves-grid">{variationSan.map((san, i) => <button key={i} className={(at === i + 1 ? 'selected ' : '') + (branch === 'main' ? quality(reportMoves[i]?.loss) : '')} title={reportMoves[i]?.label}
             onClick={() => setAt(i + 1)}><small>{i + 1}</small> {san}</button>)}</div>
         </div>
-        {info && <div className="subsection stack"><strong>{info.san} · {info.label}</strong><p className="muted small">{info.note}</p>
+        {info && <div className={'analysis-moment stack ' + quality(info.loss)}><strong>{info.san} · {info.label}</strong><p className="muted small">{info.note}</p>
           <div className="row wrap"><button className="text-button" onClick={() => playFrom(info.fen)}>Сыграть с этой позиции</button>
             <button className="text-button" onClick={() => setCompared({ played: info.san, best: variation(info.fen, [info.best])[0] ?? info.best })}>Сравнить</button></div>
           {compared && <p className="small mono">{compared.played} → {compared.best} · {info.loss} сп.</p>}</div>}
@@ -138,17 +143,24 @@ function Analysis({ input, playFrom }: { input: ReturnType<typeof useLab.getStat
         {start === START && at > 0 && <button className="secondary" onClick={() => setNaming(true)}>Сохранить линию в репертуар</button>}
       </div>
     </div>
-    {chart.length > 0 && <section className="panel stack below"><div className="row between"><h2>Оценка по ходам</h2><small className="muted">Положительная оценка в пользу белых</small></div>
+    {chart.length > 0 && <section className="panel stack below analysis-report">
+      <div className="row between"><h2>Оценка по ходам</h2><small className="muted">Положительная оценка в пользу белых</small></div>
+      <div className="review-metrics"><div><small>Результат</small><strong>{archived?.outcome ? archived.outcome.winner === 'w' ? '1 — 0' : archived.outcome.winner === 'b' ? '0 — 1' : '½ — ½' : '—'}</strong></div>
+        <div><small>Точность{archived && !archived.imported ? ' игрока' : ''}</small><strong>{accuracy}%</strong></div>
+        <div><small>Ошибки и грубые ошибки</small><strong>{userMoves.filter(m => m.loss >= 100).length}</strong></div>
+        <button className="secondary" onClick={() => useLab.getState().go('coach')}>Тренировки <ArrowRight size={15} /></button></div>
       <div className="chart"><ResponsiveContainer><AreaChart data={chart} onClick={point => {
         const ply = point.activeLabel
         if (ply != null) { setBranch('main'); setAt(Number(ply)) }
       }}>
-        <CartesianGrid stroke="#263230" vertical={false} /><XAxis dataKey="ply" stroke="#80918c" /><YAxis stroke="#80918c" />
-        <ReferenceLine y={0} stroke="#718c84" /><Tooltip contentStyle={{ background: '#181e1e', borderColor: '#344240' }} formatter={value => [Number(value).toFixed(2), 'Оценка']} />
-        <Area dataKey="score" stroke="#9ae2aa" fill="#68d2a330" strokeWidth={2} />
+        <defs><linearGradient id="analysis-ink" x1="0" x2="0" y1="0" y2="1"><stop stopColor="var(--cyan)" stopOpacity=".33" /><stop offset="1" stopColor="var(--cyan)" stopOpacity=".04" /></linearGradient></defs>
+        <CartesianGrid stroke="var(--line)" vertical={false} /><XAxis dataKey="ply" stroke="var(--muted)" /><YAxis stroke="var(--muted)" />
+        <ReferenceLine y={0} stroke="var(--dim)" /><Tooltip contentStyle={{ background: 'var(--panel-bg)', borderColor: 'var(--line)' }} formatter={value => [Number(value).toFixed(2), 'Оценка']} />
+        <Area dataKey="score" stroke="var(--cyan)" fill="url(#analysis-ink)" strokeWidth={2} isAnimationActive={animation > 0} animationDuration={410 * animation / 100} />
       </AreaChart></ResponsiveContainer></div>
-      <div className="row wrap">{reportMoves.filter(m => m.loss >= 100).sort((a, b) => b.loss - a.loss).slice(0, 10).map(m =>
-        <button className="tag" key={m.ply} onClick={() => { setBranch('main'); setAt(m.ply) }}>{m.ply} · {m.san} · −{m.loss} сп.</button>)}</div></section>}
+      {keyMoments.length > 0 && <><h3>Ключевые моменты</h3><div className="key-moments">{keyMoments.map(m =>
+        <button className={'analysis-moment ' + quality(m.loss)} key={m.ply} onClick={() => { setBranch('main'); setAt(m.ply); document.querySelector('main')?.scrollTo({ top: 0 }) }}>
+          <strong>{m.ply} · {m.san}</strong><small>{m.label} · −{m.loss} сп.</small></button>)}</div></>}</section>}
     {!main.length && !branches.length && <div className="below"><Empty>Переместите фигуру, чтобы добавить продолжение, или загрузите партию для полного разбора.</Empty></div>}
     {importing && <Dialog title="Загрузить позицию или партию" close={() => showImport(false)}><div className="modal-body stack">
       <Field label="FEN / PGN"><textarea rows={7} value={importText} onChange={e => setImportText(e.target.value)} /></Field>

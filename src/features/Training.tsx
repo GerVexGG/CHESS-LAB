@@ -7,6 +7,7 @@ import { formatClock } from '../core/game'
 import { seriesRating, themes } from '../core/study'
 import type { Puzzle } from '../core/types'
 import { analyse, useLab } from '../core/store'
+import { sound } from '../ui/sound'
 import { Board, Empty, Field, IconButton, PageHeader, Toggle, useCorpus, useFlip } from '../ui/common'
 
 export function TacticsPage() {
@@ -44,7 +45,7 @@ export function TacticsPage() {
   return <><PageHeader title="Тактические задачи" subtitle="Решайте комбинации из локальной базы Lichess">
     <button className="secondary" onClick={() => setShowHistory(v => !v)}><History size={17} /> {showHistory ? 'Скрыть историю' : 'История попыток'}</button>
   </PageHeader>
-    <div className="filter-bar">
+    <div className="filter-bar training-filters">
       <Field label="Тема"><select value={theme} onChange={e => filters(() => setTheme(e.target.value))}>{Object.entries(themes).map(([id, title]) => <option value={id} key={id}>{title}</option>)}</select></Field>
       <Field label="Сложность"><select value={sort} onChange={e => filters(() => { goal.current = rating; setSort(e.target.value) })}>
         <option value="adaptive">По моему рейтингу</option><option value="low">От простых к сложным</option><option value="high">От сложных к простым</option></select></Field>
@@ -82,6 +83,7 @@ function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWi
     if (!success) lastFailure.current = true
     useLab.getState().put('attempts', { id: crypto.randomUUID(), puzzleId: puzzle.id, at: Date.now(), success,
       hinted: usedHint.current, seconds: Math.max(1, Math.round((Date.now() - started) / 1000)), rating: puzzle.rating, themes: puzzle.themes })
+    sound(success ? 'correct' : 'mistake')
     if (success) onWin()
     else onFail()
   }
@@ -99,7 +101,7 @@ function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWi
     return () => clearInterval(interval)
   }, [timer, started, status])
   const expected = puzzle.moves[cursor]
-  return <div className="workspace">
+  return <div className="workspace tactics-workspace">
     <div className="board-column">
       <div className="player-line"><span className="section-icon cyan"><Crosshair size={16} /></span><div><strong>{sideName(side)} ходят</strong><small>Lichess · {puzzle.id}</small></div>
         {timer > 0 && <time className="mono">{formatClock(left)}</time>}</div>
@@ -113,12 +115,12 @@ function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWi
       }} arrows={hint && expected ? [{ startSquare: expected.slice(0, 2), endSquare: expected.slice(2, 4), color: '#d4ec80' }] : []} />
       <div className="board-nav"><span className="muted small">{puzzle.rating} · {count.toLocaleString()} задач в подборке</span><IconButton title="Перевернуть доску" action={turn}>⇅</IconButton></div>
     </div>
-    <div className="panel stack">
+    <div className="panel stack tactics-console">
       <div className="row between"><h2>Упражнение</h2><span className="tag green">{puzzle.rating}</span></div>
       <div className="row wrap">{puzzle.themes.filter(theme => themes[theme]).slice(0, 6).map(theme => <span className="tag" key={theme}>{themes[theme]}</span>)}</div>
-      <div className="metrics-row"><div><strong>{rating ?? '—'}</strong><small>Рейтинг задач</small></div><div><strong>{series}</strong><small>Серия решений</small></div></div>
-      {status === 'solved' && <div className="positive row"><Check size={18} /> Задача решена</div>}
-      {note && <p className="muted">{note}</p>}
+      <div className="metrics-row streak-metrics"><div><strong>{rating ?? '—'}</strong><small>Рейтинг задач</small></div><div><strong>{series}</strong><small>Серия решений</small></div></div>
+      {status === 'solved' && <div className="positive row exercise-feedback"><Check size={18} /> Задача решена</div>}
+      {note && <p className="muted exercise-feedback">{note}</p>}
       <button className="primary" onClick={next}><SkipForward size={16} /> Следующая задача</button>
       <button className="secondary" disabled={!expected || status !== 'active'} onClick={() => { showHint(true); usedHint.current = true }}><Lightbulb size={17} /> Подсказка</button>
       <button className="secondary" onClick={restart}><RotateCcw size={16} /> Повторить</button>
@@ -194,7 +196,7 @@ function Endgame({ lesson }: { lesson: typeof endgameLessons[number] }) {
     }).catch(err => { if (active) fail(String(err)) })
     return () => { active = false; stopEngine('game') }
   }, [moves, opponent, ended, stockfish, retry])
-  return <div className="workspace">
+  return <div className="workspace endgame-workspace">
     <div className="board-column"><Board fen={board.fen()} flip={flip} last={moves.at(-1)} canMove={stockfish && !ended && !opponent} playMove={update}
       arrows={hint ? [{ startSquare: hint.slice(0, 2), endSquare: hint.slice(2, 4), color: '#bdee79' }] : []} />
       <div className="board-nav"><span className="mono muted">{Math.ceil(moves.length / 2)} / {lesson.turns}</span><IconButton title="Перевернуть доску" action={turn}>⇅</IconButton></div></div>

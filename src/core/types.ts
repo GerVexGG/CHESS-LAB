@@ -1,4 +1,5 @@
 import type { Color } from 'chess.js'
+import type { Appearance, pieceSets, themes } from '../ui/appearance'
 
 export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings'
 export type EngineId = 'stockfish' | 'maia'
@@ -19,10 +20,10 @@ export type Guide = {
   blunder: boolean; material: boolean; evaluation: boolean; threats: boolean; explanation: boolean; preview: boolean; variations: boolean
 }
 export type Settings = {
-  id: 'default'; name: string; avatar: string; accent: string; theme: 'dark' | 'graphite'; light: string; dark: string;
+  id: 'default'; name: string; avatar: string; accent: string; theme: 'dark' | 'graphite' | typeof themes[number]; light: string; dark: string;
   boardScale: number; panel: number; notation: boolean; last: boolean; legal: boolean; sounds: boolean; volume: number;
   animation: number; drag: boolean; sidebar: boolean; language: 'ru' | 'en'; syzygy: string; guide: Guide;
-  keys: { fullscreen: string; flip: string; pause: string }; game: GameConfig; pieces: 'classic' | 'symbols'; showPanel: boolean
+  keys: { fullscreen: string; flip: string; pause: string }; game: GameConfig; pieces: typeof pieceSets[number] | 'symbols'; showPanel: boolean; look: Appearance
 }
 export type Puzzle = { id: string; fen: string; moves: string[]; rating: number; themes: string[] }
 export type Attempt = { id: string; puzzleId: string; at: number; success: boolean; hinted: boolean; seconds: number; rating: number; themes: string[] }

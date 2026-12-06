@@ -59,7 +59,7 @@ export function OpeningsPage({ playFrom }: { playFrom: (fen: string) => void }) 
   return <><PageHeader title="Библиотека дебютов" subtitle={data.length ? data.length.toLocaleString('ru') + ' вариантов, репертуар и повторение' : 'Локальный каталог Lichess Chess Openings'}>
     <button className="secondary" onClick={importRepertoire}><Upload size={16} /> Импорт</button><button className="secondary" onClick={exportRepertoire}><Download size={16} /> Репертуар</button>
   </PageHeader>
-    <div className="filter-bar">
+    <div className="filter-bar library-filters">
       <Field label="Поиск"><div className="search"><Search size={16} /><input value={query} placeholder="Название или ECO" onChange={e => { setQuery(e.target.value); setPage(0) }} /></div></Field>
       <Field label="Стиль"><select value={style} onChange={e => { setStyle(e.target.value); setPage(0) }}><option value="">Все категории</option>{openingStyles.map(x => <option key={x}>{x}</option>)}</select></Field>
       <Field label="Последний ход линии"><select value={colorFilter} onChange={e => { setColorFilter(e.target.value); setPage(0) }}><option value="">Любой цвет</option><option value="w">Белые</option><option value="b">Чёрные</option></select></Field>
