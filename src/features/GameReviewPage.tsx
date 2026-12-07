@@ -3,11 +3,13 @@ import { Activity, ArrowRight, BrainCircuit, ChevronRight, Crosshair, Flag, Spar
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { replay } from '../core/chess'
 import { analyse, useLab } from '../core/store'
+import { forkGame } from '../core/workbench'
 import { computeSkills, classifyErrors, ERROR_CATEGORIES, skillsSummary } from '../training'
 import { reviewGameV2, reviewPresets, presetNames, stopReview, CATEGORY_LABELS, CATEGORY_GLYPHS, isCritical, type GameReview, type ReviewPreset, type ReviewedMove } from '../review'
 import type { Game } from '../core/types'
 import { Board, BoardNav, Empty, Field, PageHeader, useFlip } from '../ui/common'
 import { SplitGrip } from '../ui/SplitGrip'
+import { CoachButton, gameContext } from './AiCoach'
 
 const gameName = (g: Game) => g.title || (g.imported ? [g.headers?.White, g.headers?.Black].filter(Boolean).join(' — ') || 'Импортированная партия' :
   g.mode === 'manual' ? 'Ручная партия' : g.config.engineName ?? g.config.engine)
@@ -24,6 +26,7 @@ export function GameReviewPage({ playFrom }: { playFrom: (fen: string) => void }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(0)
+  const [maia, setMaia] = useState(false)
   const job = useRef(0)
 
   const completed = useMemo(() => [...games].filter(g => g.outcome && g.plies.length >= 2).sort((a, b) => b.updated - a.updated), [games])
@@ -39,7 +42,7 @@ export function GameReviewPage({ playFrom }: { playFrom: (fen: string) => void }
     setReview(undefined)
     setProgress({ done: 0, total: game.plies.length })
     void reviewGameV2({
-      id: game.id, fen: game.fen, moves: game.plies.map(p => p.uci), budget: effectiveBudget, preset,
+      id: game.id, fen: game.fen, moves: game.plies.map(p => p.uci), budget: effectiveBudget, preset, maia,
       stopped: () => job.current !== run, progress: (done, total) => setProgress({ done, total }),
     }).then(result => {
       if (job.current !== run) return
@@ -78,6 +81,7 @@ export function GameReviewPage({ playFrom }: { playFrom: (fen: string) => void }
           <Field label="MultiPV"><input type="number" min={1} max={8} value={budget.multiPv} onChange={e => setBudget(b => ({ ...b, multiPv: Number(e.target.value) }))} /></Field>
         </div>}
         <p className="muted small">Быстрый — основные ошибки, стандартный — полный разбор, глубокий и максимальный — расширенные альтернативы.</p>
+        <label className="toggle"><span>Двойная оценка Maia-3</span><input type="checkbox" checked={maia} onChange={e => setMaia(e.target.checked)} /></label>
         {busy ? <button className="primary" onClick={cancel}><Stop size={16} /> Остановить · {progress?.done ?? 0}/{progress?.total ?? 0}</button>
           : <button className="primary" disabled={!game || !stockfish} onClick={run}><Activity size={16} /> Разобрать партию</button>}
         {!stockfish && <Empty>Движок Stockfish недоступен.</Empty>}
@@ -130,7 +134,7 @@ function ReviewWorkspace({ game, review, selected, setSelected, onBack, onRestar
       <SplitGrip />
       <div className="panel stack review-inspector">
         <ReviewMoves moves={moves} selected={selected} setSelected={setSelected} playerColor={playerColor} />
-        {move && <MoveBreakdown move={move} onPlay={() => playFrom(move.fen)} onAnalyse={() => analyse(move.fen, [move.move], 0, game.id)} />}
+        {move && <MoveBreakdown move={move} game={game} onPlay={() => playFrom(move.fen)} onAnalyse={() => analyse(move.fen, [move.move], 0, game.id)} />}
         <div className="chart review-chart"><ResponsiveContainer>
           <AreaChart data={chart} onClick={point => { if (point.activeLabel != null) setSelected(Number(point.activeLabel) - 1) }}>
             <CartesianGrid stroke="var(--line)" vertical={false} />
@@ -161,12 +165,19 @@ function ReviewMoves({ moves, selected, setSelected, playerColor }: {
   </div>
 }
 
-function MoveBreakdown({ move, onPlay, onAnalyse }: { move: ReviewedMove; onPlay: () => void; onAnalyse: () => void }) {
+function MoveBreakdown({ move, game, onPlay, onAnalyse }: { move: ReviewedMove; game: Game; onPlay: () => void; onAnalyse: () => void }) {
+  const branch = () => {
+    const state = useLab.getState()
+    const fork = forkGame(game, move.ply, 'Из разбора · ' + move.san, state.settings[0].guide)
+    state.runGame(fork)
+  }
   return <div className={'stack analysis-moment ' + (isCritical(move.category) ? 'quality-error' : move.category === 'inaccuracy' ? 'quality-miss' : 'quality-good')}>
     <div className="row between"><strong>{move.san} · {CATEGORY_LABELS[move.category]}</strong>
       <span className="tag">{move.loss} сп.</span></div>
     {move.brilliant && <div className="row wrap">{move.brilliant.map((r, i) => <span className="tag green" key={i}>{r}</span>)}</div>}
+    {move.maiaRank != null && <p className="small muted">Ранг Maia-3: {move.maiaRank} · сложность {Math.round(move.complexity * 100)}%</p>}
     <p className="small">{move.note}</p>
+    <CoachButton context={gameContext(game, move.ply)} prompt={isCritical(move.category) ? 'Почему этот ход плохой? Как следовало сыграть?' : 'Объясни этот ход и его последствия.'} text="Объяснить с ИИ" />
     {move.alternatives.length > 1 && <div className="subsection stack">
       <h3>Альтернативы</h3>
       {move.alternatives.slice(0, 5).map((alt, i) => <div className="record-line" key={alt.uci + i}>
@@ -177,6 +188,7 @@ function MoveBreakdown({ move, onPlay, onAnalyse }: { move: ReviewedMove; onPlay
     <div className="row wrap">
       <button className="text-button" onClick={onAnalyse}>Открыть в анализе</button>
       <button className="text-button" onClick={onPlay}>Играть из позиции</button>
+      <button className="text-button" onClick={branch}>Создать ветку с этой позиции</button>
     </div>
   </div>
 }

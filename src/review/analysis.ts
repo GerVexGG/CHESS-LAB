@@ -1,5 +1,5 @@
-import { Chess, type Color, type Move, type Square } from 'chess.js'
-import { replay, play, opposite, values } from '../core/chess'
+import { Chess, type Color, type Move } from 'chess.js'
+import { replay, play, opposite, automaticOutcome } from '../core/chess'
 import { engineSearch, score, stopEngine, type Channel } from '../core/engine'
 import { movePhase, moveTraits } from '../core/opponents'
 import { moveReasons } from '../core/position-report'
@@ -107,18 +107,27 @@ export async function reviewGameV2(options: ReviewOptions): Promise<GameReview |
   for (let i = 0; i < total && !stopped(); i++) {
     const move = history[i]
     const position = new Chess(move.before)
-    const turnSign = move.color === 'w' ? 1 : -1
 
     // Оценка позиции до хода (MultiPV — альтернативы) и после хода.
     const beforeResult = await engineSearch(channelName, { fen, moves: moves.slice(0, i), depth: budget.depth, timeMs: budget.timeMs, multiPv: budget.multiPv, threads: budget.threads, hash: budget.hash })
     if (!beforeResult.lines[0]) throw new Error('Движок не прислал оценку хода ' + (i + 1))
-    const afterResult = await engineSearch(channelName, { fen, moves: moves.slice(0, i + 1), depth: budget.depth, timeMs: budget.timeMs, multiPv: 1, threads: budget.threads, hash: budget.hash })
-    if (!afterResult.lines[0]) throw new Error('Движок не прислал оценку после хода ' + (i + 1))
+    // После хода позиция может быть терминальной (мат/пат) — обрабатываем явно.
+    const afterBoard = replay(fen, moves.slice(0, i + 1))
+    const terminal = automaticOutcome(afterBoard)
+    const opponent = opposite(move.color)
+    let after: EngineLine
+    if (terminal) {
+      const whiteCp = terminal.winner ? (terminal.winner === 'w' ? 1000 : -1000) : 0
+      after = { depth: budget.depth, centipawns: whiteCp * (opponent === 'w' ? 1 : -1), mate: null, pv: [] }
+    } else {
+      const afterResult = await engineSearch(channelName, { fen, moves: moves.slice(0, i + 1), depth: budget.depth, timeMs: budget.timeMs, multiPv: 1, threads: budget.threads, hash: budget.hash })
+      if (!afterResult.lines[0]) throw new Error('Движок не прислал оценку после хода ' + (i + 1))
+      engineName = afterResult.identity?.name ?? engineName
+      after = afterResult.lines[0]
+    }
     if (stopped()) return undefined
 
-    engineName = afterResult.identity?.name ?? engineName
     const before = beforeResult.lines[0]
-    const after = afterResult.lines[0]
     const best = before.pv[0] ?? move.lan
     const playedIsBest = best === move.lan
 
@@ -156,10 +165,10 @@ export async function reviewGameV2(options: ReviewOptions): Promise<GameReview |
     const onlyStrong = alternatives.filter(alt => alt.loss <= 200).length <= 1
     const isForced = legalCount === 1 || (loss <= 20 && onlyStrong && alternatives.every(alt => alt.loss >= 200 || alt.uci === move.lan))
 
-    // Теоретический ход (дебютная книга).
+    // Теоретический ход: сыгранный ход совпадает с продолжением дебютной линии.
     const opening = fen.startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR')
-      ? identifyOpening({ fen, plies: moves.slice(0, i + 1).map(uci => ({ uci })) } as never, openingIdx) : undefined
-    const isBook = Boolean(opening) && loss < 100
+      ? identifyOpening({ fen, plies: moves.slice(0, i).map(uci => ({ uci })) } as never, openingIdx) : undefined
+    const isBook = Boolean(opening) && opening!.moves.length > i && opening!.moves[i] === move.lan && loss < 100
 
     // Ранг Maia (опционально, для сложности и двойной оценки).
     let maiaRank: number | undefined
