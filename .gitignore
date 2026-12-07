@@ -4,3 +4,5 @@ release/
 *.tsbuildinfo
 src-tauri/target/
 .downloads/
+
+/engine-downloads/
