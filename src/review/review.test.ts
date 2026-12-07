@@ -52,6 +52,12 @@ describe('классификация ходов', () => {
     const result = classifyMove(input({ loss: 60, wdlBefore: wdl(0.6, 0.3, 0.1), wdlAfter: wdl(0.2, 0.4, 0.4), resultChange: 0.25 }))
     expect(result).toBe('miss')
   })
+  it('распознаёт переход из ничейной позиции в проигранную как зевок', () => {
+    expect(classifyMove(input({ loss: 120, wdlBefore: wdl(0.3, 0.5, 0.2), wdlAfter: wdl(0.1, 0.2, 0.7), resultChange: 0.35 }))).toBe('blunder')
+  })
+  it('распознаёт переход из выигранной позиции в ничейную как упущенную возможность', () => {
+    expect(classifyMove(input({ loss: 90, wdlBefore: wdl(0.7, 0.2, 0.1), wdlAfter: wdl(0.4, 0.5, 0.1), resultChange: 0.18 }))).toBe('miss')
+  })
   it('распознаёт пропущенный форсированный мат', () => {
     expect(classifyMove(input({ loss: 80, missedMate: true }))).toBe('miss')
   })
