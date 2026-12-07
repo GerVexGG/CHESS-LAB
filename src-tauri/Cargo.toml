@@ -1,6 +1,6 @@
 [package]
 name = "chess-lab"
-version = "1.6.3-dev"
+version = "1.7.0-dev"
 edition = "2021"
 description = "CHESS LAB"
 
