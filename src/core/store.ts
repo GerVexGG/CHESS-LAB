@@ -65,6 +65,7 @@ type Workspace = Records & {
   gameEngineStages?: Record<string, string>;
   engineFingerprints?: Record<string,string>;
   coachExercise?: MoveReview;
+  reviewTarget: string | null;
   notice: { message: string; type: 'ok' | 'error'; key: number } | null;
   go: (route: Route) => void; notify: (message: string, type?: 'ok' | 'error') => void;
   put: <K extends Collection>(collection: K, item: Collections[K], snapshot?: Collections[K]) => void;
@@ -74,6 +75,7 @@ type Workspace = Records & {
   focusTab: (id: string) => void; addAnalysis: (document: AnalysisDocument, title?: string) => void;
   removeTab: (id: string) => void; reopenTab: () => void; renameTab: (id: string, title: string) => void;
   duplicateTab: (id: string) => void; patchAnalysis: (id: string, patch: Partial<AnalysisDocument>) => void;
+  openReview: (gameId: string) => void;
 }
 
 const writeBrowser = () => {
@@ -86,7 +88,7 @@ const writeBrowser = () => {
 }
 
 export const useLab = create<Workspace>((set, get) => ({
-  ...empty, route: 'home', active: null, analysis: null, comparison: null, editorFen: '', ready: false, engines: [false, false], engineInventory: [], error: '', notice: null,
+  ...empty, route: 'home', active: null, analysis: null, comparison: null, editorFen: '', ready: false, engines: [false, false], engineInventory: [], error: '', reviewTarget: null, notice: null,
   go: route => {
     const state = get()
     if (route === 'analysis' || route === 'game') {
@@ -200,6 +202,10 @@ export const useLab = create<Workspace>((set, get) => ({
     if (!Object.keys(patch).some(key => patch[key as keyof AnalysisDocument] !== tab.document[key as keyof AnalysisDocument])) return
     state.put('desks', { ...desk, tabs: desk.tabs.map(row => row.id === id ? { ...tab, document } : row) })
     if (desk.selected === id) set({ analysis: document })
+  },
+  openReview: gameId => {
+    leaveGame(get())
+    set({ reviewTarget: gameId, route: 'review' })
   },
   updateGame: game => {
     const previous = get().games.find(record => record.id === game.id)

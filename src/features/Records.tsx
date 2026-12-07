@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Activity, ArrowRight, BookOpen, ChevronRight, Clock3, Crosshair, Download, GitBranch, GitCompare, Search, Star, Trash2, Upload } from 'lucide-react'
+import { Activity, ArrowRight, BookOpen, ChevronRight, Clock3, Crosshair, Download, GitBranch, GitCompare, ScanSearch, Search, Star, Trash2, Upload } from 'lucide-react'
 import { START, replay, sideName, variation } from '../core/chess'
 import { formatClock, gamePgn } from '../core/game'
 import { analyse, exportFile, getEngine, useLab } from '../core/store'
@@ -122,6 +122,7 @@ export function HistoryPage() {
       <BoardNav current={at} last={line.length} navigate={setCursor} flip={turn} />
       <div className="row wrap">
         <button className="primary" onClick={() => analyse(record.fen, line, at, record.id)}><Activity size={16} /> Анализ</button>
+        <button className="secondary" onClick={() => useLab.getState().openReview(record.id)}><ScanSearch size={16} /> Разбор партии</button>
         <CoachButton context={gameContext(record, at)} text="Разбор с ИИ" prompt="Разбери партию: итог и ключевые моменты." />
         <button className="secondary" disabled={preview.isGameOver()} onClick={() => runGame(!record.imported && !record.outcome && at === line.length ?
           record : forkGame(record, at, 'Продолжение · ' + gameName(record)))}>Продолжить из позиции</button>

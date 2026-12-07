@@ -1,0 +1,44 @@
+/* Game Review 2.0 — разбор партии. */
+
+.review-workspace { min-height: 0; }
+.review-board { min-width: 0; }
+.review-inspector { gap: 10px; }
+
+.review-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.review-move {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-soft);
+  font-size: 12px;
+  min-width: 0;
+}
+.review-move small { color: var(--muted); }
+.review-move .glyph { font-weight: 700; }
+.review-move.selected { border-color: var(--cyan); }
+
+.review-move.category-brilliant { background: #3a2f1d; border-color: #8a6d2b; }
+.review-move.category-brilliant .glyph { color: #e8c56a; }
+.review-move.category-great, .review-move.category-best { background: #1d3a2c; border-color: #2e5c43; }
+.review-move.category-great .glyph, .review-move.category-best .glyph { color: var(--cyan); }
+.review-move.category-excellent, .review-move.category-good { background: #1a2e2b; border-color: #2c4a44; }
+.review-move.category-book, .review-move.category-forced { background: var(--panel-soft); }
+.review-move.category-inaccuracy { background: #32281a; border-color: #6a5a2b; }
+.review-move.category-inaccuracy .glyph { color: #edc665; }
+.review-move.category-mistake { background: #33201f; border-color: #6a3a38; }
+.review-move.category-mistake .glyph { color: #ed7783; }
+.review-move.category-miss, .review-move.category-blunder { background: #3a1c1e; border-color: #7a2d31; }
+.review-move.category-miss .glyph, .review-move.category-blunder .glyph { color: #ff6b75; }
+
+.review-chart { height: 200px; margin-top: 4px; }
+
+.review-bottom { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }

@@ -6,6 +6,7 @@ import './ui/workspace.css'
 import './ui/coach.css'
 import './ui/opponents.css'
 import './ui/training.css'
+import './ui/review.css'
 import { createRoot } from 'react-dom/client'
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -15,7 +16,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   Activity, BarChart3, BookOpen, BrainCircuit, ChevronRight, CircleHelp, Crosshair, GitCompare,
   Flag, FolderClock, LayoutGrid, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Square, Upload,
-  Cpu, FlaskConical, GitBranch, GraduationCap, Power, Swords, Wrench, X, type LucideIcon,
+  Cpu, FlaskConical, GitBranch, GraduationCap, Power, ScanSearch, Swords, Wrench, X, type LucideIcon,
 } from 'lucide-react'
 import { flush, loadWorkspace, useLab } from './core/store'
 import { pause } from './core/game'
@@ -42,9 +43,11 @@ import { cancelCalibration, pauseTournaments } from './core/opponent-lab'
 const TrainingCenter = lazy(() => import('./features/TrainingCenter').then(module => ({ default: module.TrainingCenter })))
 const OpponentLab = lazy(() => import('./features/OpponentLab').then(module => ({ default: module.OpponentLab })))
 const EngineHub = lazy(() => import('./features/EngineHub').then(module => ({ default: module.EngineHub })))
+const GameReviewPage = lazy(() => import('./features/GameReviewPage').then(module => ({ default: module.GameReviewPage })))
 
 const mainNavigation: [Route, string, string, LucideIcon][] = [
   ['home', 'Обзор', 'Overview', LayoutGrid], ['game', 'Играть', 'Play', Swords], ['analysis', 'Анализ', 'Analysis', Activity],
+  ['review', 'Разбор партии', 'Game Review', ScanSearch],
   ['openings', 'Дебюты', 'Openings', BookOpen], ['tactics', 'Тактика', 'Tactics', Crosshair],
   ['endgames', 'Эндшпили', 'Endgames', Flag], ['editor', 'Редактор', 'Editor', Wrench],
   ['training', 'Обучение', 'Training', GraduationCap],
@@ -154,6 +157,7 @@ function App() {
     engines: <Suspense fallback={<div className="skeleton" role="status" aria-label="Загружаем библиотеку движков" />}><EngineHub /></Suspense>,
     opponents: <Suspense fallback={<div className="skeleton" role="status" aria-label="Загружаем лабораторию" />}><OpponentLab /></Suspense>,
     training: <Suspense fallback={<div className="skeleton" role="status" aria-label="Загружаем центр обучения" />}><TrainingCenter playFrom={openSetup} /></Suspense>,
+    review: <Suspense fallback={<div className="skeleton" role="status" aria-label="Загружаем разбор партии" />}><GameReviewPage playFrom={openSetup} /></Suspense>,
   }
   return <div className={'app theme-' + theme + ' backdrop-' + (look.backdrop ?? 'gradient') + (config.pinnedPanels ? '' : ' panels-unpinned') + (config.sidebar ? '' : ' rail') + (look.compact ? ' compact' : '') + (focus ? ' concentration' : '') + (!duration ? ' reduced' : '')}
     style={{

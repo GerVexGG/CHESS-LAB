@@ -4,7 +4,7 @@ import type { ChoiceEvidence, OpponentPolicy, TrainingGame } from './opponent-ty
 import type { PersonalityWeights } from './personalities'
 import type { Appearance, pieceSets, themes } from '../ui/appearance'
 
-export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare' | 'engines' | 'aiCoach' | 'opponents' | 'training'
+export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare' | 'engines' | 'aiCoach' | 'opponents' | 'training' | 'review'
 export type EngineId = string
 export type UciValue = string | boolean | number
 export type UciOption = { name: string; kind: 'check' | 'spin' | 'combo' | 'string' | 'button'; default?: string | null; min?: number | null; max?: number | null; choices: string[] }
