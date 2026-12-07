@@ -41,7 +41,7 @@ export function generatePlan(minutes: number, context: PlanContext): StudyPlan {
   const due = dueCards(context.cards, context.now)
   const segments: PlanSegment[] = []
 
-  const rated = context.skills.filter(skill => skill.score != null)
+  const rated = context.skills.filter(skill => skill.score != null && (skill.level === 'medium' || skill.level === 'high'))
   const weakest = [...rated].sort((a, b) => a.score! - b.score!).slice(0, 3)
 
   const starter = !due.length && !rated.length && !context.errors.length
@@ -75,6 +75,7 @@ export function generatePlan(minutes: number, context: PlanContext): StudyPlan {
   const weights: [PlanSegment['kind'], number][] = [
     ['review', reviewCount > 0 ? 0.35 : 0],
     ['weak', weakCount > 0 ? 0.25 : 0],
+    ['errors', errorCount > 0 ? 0.25 : 0],
     ['tactics', context.puzzles.length > 0 ? 0.2 : 0],
     ['opening', context.repertoireIds.size > 0 ? 0.15 : 0],
     ['endgame', 0.05],
@@ -104,6 +105,9 @@ function buildSegment(kind: PlanSegment['kind'], minutes: number, context: PlanC
       const due = dueCards(context.cards, context.now)
       return { kind, title: 'Повторение карточек', minutes, items: due.slice(0, 12).map(card => card.refId), reason: `К повторению ${due.length} карточек.` }
     }
+    case 'errors':
+      return { kind, title: 'Разбор собственных ошибок', minutes, items: [],
+        reason: 'Существенных отклонений от оценки движка в ваших разборах: ' + context.errors.length + '.' }
     case 'weak': {
       const names = weakest.map(skill => skill.name.toLowerCase()).join(', ')
       const items = weakest.map(skill => skill.id)

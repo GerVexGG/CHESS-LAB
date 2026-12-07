@@ -130,6 +130,7 @@ export function reviewMove(board: Chess, move: Move,
     mate: after.mate === null ? null : after.mate * turnSign, accuracy: accuracy(loss),
     phase: nonPawns <= 5 ? 'end' : ply <= 20 && nonPawns >= 10 ? 'opening' : 'middle',
     note: notes.filter(Boolean).join(' '), missedMate, materialRisk,
+    bestLine: before.pv, bestScore: score(before),
   }
 }
 

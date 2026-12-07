@@ -147,6 +147,20 @@ function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWi
           else state.remove('puzzleSets', FAVORITES_ID)
         }}>
           <Star size={17} fill={favorite ? 'currentColor' : 'none'} /></IconButton></div></div>
+      {puzzleSets.some(set => !set.favorite) && <Field label="Добавить или убрать из подборки">
+        <select value="" onChange={event => {
+          const state = useLab.getState()
+          const set = state.puzzleSets.find(row => row.id === event.target.value)
+          if (!set) return
+          const exists = set.puzzleIds.includes(puzzle.id)
+          state.put('puzzleSets', { ...set, puzzleIds: exists ? set.puzzleIds.filter(id => id !== puzzle.id) : [...set.puzzleIds, puzzle.id] })
+        }}>
+          <option value="">Выберите подборку</option>
+          {puzzleSets.filter(set => !set.favorite).map(set => <option key={set.id} value={set.id}>
+            {set.puzzleIds.includes(puzzle.id) ? 'Убрать · ' : 'Добавить · '}{set.name}
+          </option>)}
+        </select>
+      </Field>}
       <CoachButton context={{ scope: 'puzzle:' + puzzle.id, label: 'Тактика · ' + puzzle.id, start: puzzle.fen, moves: puzzle.moves.slice(0, cursor),
         training: { label: 'Тактическое упражнение', hidden: status === 'active', solution: status === 'active' ? undefined : puzzle.moves.slice(cursor) } }}
         text={status === 'active' ? 'Подсказка ИИ-тренера' : 'Обсудить решение с ИИ'} />
@@ -178,7 +192,7 @@ export const endgameLessons = [
   { id: 'lucena', name: 'Ладейное окончание', goal: 'Используйте ладью, чтобы укрыть короля от шахов и провести пешку.', fen: '1K6/1P2k3/8/8/8/8/5R2/r7 w - - 0 1', turns: 35, outcome: 'mate' },
   { id: 'bishop', name: 'Слоновое окончание', goal: 'Поддержите проходную и добейтесь превращения или мата.', fen: '6k1/8/5KP1/8/2B5/7b/8/8 w - - 0 1', turns: 24, outcome: 'win' },
   { id: 'knight', name: 'Коневое окончание', goal: 'Помогите пешке пройти, учитывая темпы коня.', fen: '7k/8/5K1P/3N4/8/4n3/8/8 w - - 0 1', turns: 25, outcome: 'win' },
-  { id: 'twoBishops', name: 'Мат двумя слонами', goal: 'Оттесните короля в угол и поставьте мат двумя слонами.', fen: '8/8/8/8/8/8/2B1B3/K6k w - - 0 1', turns: 35, outcome: 'mate' },
+  { id: 'twoBishops', name: 'Мат двумя слонами', goal: 'Оттесните короля в угол и поставьте мат двумя слонами.', fen: '8/8/8/8/8/4B3/2B5/K6k w - - 0 1', turns: 35, outcome: 'mate' },
   { id: 'bishopKnight', name: 'Мат слоном и конём', goal: 'Загоните короля в угол цвета слона и поставьте мат слоном и конём.', fen: '8/8/8/8/8/8/8/K1BN3k w - - 0 1', turns: 45, outcome: 'mate' },
   { id: 'hold', name: 'Практика защиты', goal: 'Сохраните ладью и избегайте мата 18 ходов или добейтесь ничьей.', fen: '8/8/8/8/3k4/5r2/4p3/R5K1 w - - 0 1', turns: 18, outcome: 'hold' },
 ]
@@ -213,9 +227,10 @@ function Endgame({ lesson, playFrom }: { lesson: typeof endgameLessons[number]; 
   const hintDetail = hint && cursor == null ? moveReasons(board, hint) : undefined
   const opponent = board.turn() === 'b'
   const update = (uci: string) => {
-    const child = replay(board.fen(), [uci])
-    const move = child.history({ verbose: true })[0]
     const steps = [...moves, uci]
+    const child = replay(lesson.fen, steps)
+    const move = child.history({ verbose: true }).at(-1)
+    if (child.history().length !== steps.length || !move) return false
     setMoves(steps)
     setHint('')
     const result = automaticOutcome(child)
@@ -232,7 +247,7 @@ function Endgame({ lesson, playFrom }: { lesson: typeof endgameLessons[number]; 
   useEffect(() => {
     if (!opponent || ended || !stockfish) return
     let active = true
-    void engineSearch('game', { fen: lesson.fen, moves, depth: 15, timeMs: 430, multiPv: 1 }).then(result => {
+    void engineSearch('practice', { fen: lesson.fen, moves, depth: 15, timeMs: 430, multiPv: 1 }).then(result => {
       if (active && result.bestMove) update(result.bestMove)
       else if (active) fail('Движок не вернул ответ.')
     }).catch(err => { if (active) fail(String(err)) })

@@ -13,7 +13,7 @@ import { characterFit, personality, personalityFeatures, rodentPersonalities } f
 import { strengthSettings, targetStrength, ultimateConfig } from './difficulty'
 
 export type Channel = 'game' | 'analysis' | 'coach' | 'coach-tool' | 'compare-left' | 'compare-right' | 'diagnostic' |
-  'full-analysis' | 'human-analysis' | 'calibration' | 'imitation' | 'practice' | `game:${string}` | `tournament:${string}`
+  'full-analysis' | 'human-analysis' | 'calibration' | 'imitation' | 'practice' | 'exercise' | `game:${string}` | `tournament:${string}`
 type Request = {
   engine: EngineId; fen: string; moves: string[]; depth: number; timeMs: number; multiPv: number;
   threads: number; hash: number; elo?: number; skill?: number; roots?: string[]; syzygy?: string;

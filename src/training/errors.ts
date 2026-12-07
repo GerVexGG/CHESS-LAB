@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
-import { play } from '../core/chess'
-import type { Game, MoveReview } from '../core/types'
+import { play, replay } from '../core/chess'
+import type { Game, MoveReview, Review } from '../core/types'
 import type { ClassifiedError, ErrorCategory } from './types'
 
 // ---------------------------------------------------------------------------
@@ -17,9 +17,9 @@ import type { ClassifiedError, ErrorCategory } from './types'
 export const ERROR_LOSS_THRESHOLD = 50
 
 const notePatterns: [RegExp, ErrorCategory][] = [
-  [/форсированный мат|мат/, 'missedTactic'],
-  [/взять фигуру|заберёт фигуру|потер/i, 'materialLoss'],
-  [/шах/, 'kingSafety'],
+  [/форсированный мат(?:[ .,!]|$)/i, 'missedTactic'],
+  [/взять фигуру|заберёт фигуру/i, 'materialLoss'],
+  [/шах(?:[ .,!]|$)/i, 'kingSafety'],
 ]
 
 /** Определяет, было ли сыгранное ход взятием. */
@@ -53,24 +53,25 @@ export function classifyMove(
   for (const [pattern, category] of notePatterns) {
     if (pattern.test(notes) && !approximate.includes(category)) approximate.push(category)
   }
-  if (loss >= 200) {
-    approximate.push('missedTactic')
-    approximate.push('conversion')
-  }
+  const playedScore = move.color === 'w' ? move.score : -move.score
+  const lostAdvantage = move.bestScore != null && move.bestScore >= 180 && playedScore < 100 && loss >= 100
+  if (phase === 'opening' && loss >= 100 && !move.materialRisk) approximate.push('development')
 
   // Первичная категория по сильным сигналам.
   let category: ErrorCategory
   let confirmed = true
-  if (phase === 'opening') {
+  if (move.missedMate) {
+    category = 'missedTactic'
+  } else if (phase === 'opening') {
     category = 'opening'
   } else if (phase === 'end') {
-    category = loss >= 200 || move.missedMate ? 'conversion' : 'endgame'
-  } else if (move.missedMate) {
-    category = 'missedTactic'
+    category = lostAdvantage ? 'conversion' : 'endgame'
   } else if (move.materialRisk) {
     category = 'materialLoss'
+    confirmed = false
   } else if (capture && loss >= 100) {
     category = 'badExchange'
+    confirmed = false
   } else {
     // Слабый сигнал: используем наиболее сильную приблизительную интерпретацию.
     category = approximate[0] ?? 'missedThreat'
@@ -91,25 +92,31 @@ export function classifyMove(
   }
 }
 
-/** Классифицирует все существенные ошибки игрока по всем разборам. */
-export function classifyErrors(games: Game[], reviews: import('../core/types').Review[]): ClassifiedError[] {
-  const playerByGame = new Map(
-    games.filter(game => !game.imported && game.mode !== 'manual' && game.mode !== 'engines')
-      .map(game => [game.id, game.config.player]),
-  )
-  const result: ClassifiedError[] = []
-  for (const review of reviews) {
-    const game = games.find(row => row.id === review.id)
-    const ownColor = playerByGame.get(review.id)
-    const moves = ownColor
-      ? review.moves.filter(move => move.color === ownColor && (game?.plies[move.ply - 1]?.source !== 'override'))
-      : review.moves
-    for (const move of moves) {
-      const classified = classifyMove(game, move)
-      if (classified) result.push(classified)
-    }
-  }
-  return result.sort((a, b) => b.loss - a.loss)
+export function isPersonalGame(game: Game) {
+  return !game.imported && game.mode !== 'manual' && game.mode !== 'engines'
+}
+
+export function personalReviews(games: Game[], reviews: Review[]) {
+  const byId = new Map(games.filter(isPersonalGame).map(game => [game.id, game]))
+  return reviews.flatMap(review => {
+    const game = byId.get(review.id)
+    if (!game) return []
+    const history = replay(game.fen, game.plies.map(ply => ply.uci)).history({ verbose: true })
+    const moves = review.moves.filter(move => {
+      const at = move.ply - 1
+      const played = history[at]
+      const source = game.plies[at]?.source
+      return move.color === game.config.player && played?.lan === move.move && played.before === move.fen &&
+        (source === 'player' || source === undefined)
+    })
+    return [{ game, moves }]
+  })
+}
+
+export function classifyErrors(games: Game[], reviews: Review[]): ClassifiedError[] {
+  return personalReviews(games, reviews)
+    .flatMap(({ game, moves }) => moves.flatMap(move => classifyMove(game, move) ?? []))
+    .sort((a, b) => b.loss - a.loss)
 }
 
 /** Агрегация ошибок по категориям для панелей статистики. */

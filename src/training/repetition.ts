@@ -71,7 +71,9 @@ export function nextState(state: MemoryState, elapsedDays: number, grade: Review
 
   // Стабильность после ответа.
   let stability: number
-  if (g === 1) {
+  if (elapsedDays <= 0) {
+    stability = clamp(s * Math.exp(w[17] * (g - 3 + w[18])), S_MIN, S_MAX)
+  } else if (g === 1) {
     // Забывание: S_f с ограничением сверху C = S·exp(−w17·w18).
     const cap = s * Math.exp(-w[17] * w[18])
     const sf = w[11] * Math.pow(d, -w[12]) * (Math.pow(s + 1, w[13]) - 1) * Math.exp(w[14] * (1 - r))
@@ -108,7 +110,7 @@ export function scheduleReview(
   now = Date.now(),
 ) {
   const grade = gradeFromOutcome(outcome)
-  const elapsedDays = state && lastReview ? Math.max(0, (now - lastReview) / 86_400_000) : 0
+  const elapsedDays = state && lastReview ? Math.max(0, Math.floor((now - lastReview) / 86_400_000)) : 0
   const next = state ? nextState(state, elapsedDays, grade) : initState(grade)
   const interval = intervalDays(next.stability)
   return { state: next, grade, elapsedDays, interval, due: now + interval * 86_400_000 }

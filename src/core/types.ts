@@ -97,6 +97,6 @@ export type Label = 'Лучший ход' | 'Отличный ход' | 'Хор�
 export type MoveReview = {
   ply: number; fen: string; move: string; san: string; color: Color; loss: number; label: Label;
   best: string; score: number; mate: number | null; accuracy: number; phase: 'opening' | 'middle' | 'end'; note: string;
-  missedMate?: boolean; materialRisk?: boolean
+  missedMate?: boolean; materialRisk?: boolean; bestLine?: string[]; bestScore?: number
 }
 export type Review = { id: string; at: number; depth: number; moves: MoveReview[] }

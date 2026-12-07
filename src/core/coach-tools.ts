@@ -1,7 +1,7 @@
 import { addFact, addOpeningFacts, calculateFacts, lineAt, moveReferences, reviewFacts } from './chess-facts'
 import { useLab } from './store'
 import { average, gameStats, loadOpenings, openingName } from './study'
-import { classifyErrors, computeSkills, dueCards, skillsSummary, ERROR_CATEGORIES } from '../training'
+import { classifyErrors, errorBreakdown, personalReviews, computeSkills, dueCards, skillsSummary, ERROR_CATEGORIES } from '../training'
 import type { CoachMode, CoachStage, FactPacket } from './coach-types'
 
 export const toolNames = [
@@ -91,18 +91,17 @@ export function buildToolRunner(packet: FactPacket, mode: CoachMode, signal: Abo
         const game = state.games.find(row => row.id === packet.context.gameId)
         const review = state.reviews.find(row => row.id === game?.id)
         reviewFacts(packet, review, game)
-        const playerByGame = new Map(state.games.filter(game => !game.imported && game.mode !== 'manual' && game.mode !== 'engines')
-          .map(game => [game.id, game.config.player]))
-        const own = state.reviews.flatMap(row => row.moves.filter(move => move.color === playerByGame.get(row.id)))
+        const own = personalReviews(state.games, state.reviews).flatMap(row => row.moves)
         for (const phase of ['opening','middle','end'] as const) {
           const moves = own.filter(row => row.phase === phase)
           const ru = { opening: 'Дебют', middle: 'Миттельшпиль', end: 'Эндшпиль' }[phase]
           addFact(packet, 'player-' + phase, 'archive', ru + ' · ошибок ' + moves.filter(row => row.loss >= 100).length + ' из ' + moves.length +
             ' разобранных ходов' + (moves.length > 0 ? ', средняя потеря ' + Math.round(average(moves.map(row => row.loss)) ?? 0) + ' сп.' : '.'))
         }
-        const classified = classifyErrors(state.games, state.reviews)
-        const frequent = [...new Map(classified.map(row => [row.category, row])).values()].slice(0, 3)
-          .map(row => (ERROR_CATEGORIES.find(cat => cat.id === row.category)?.name ?? row.category))
+        const categories = errorBreakdown(classifyErrors(state.games, state.reviews)).byCategory
+        const frequent = [...categories].filter(([, row]) => row.confirmed >= 2)
+          .sort((a, b) => b[1].confirmed - a[1].confirmed).slice(0, 3)
+          .map(([id, row]) => (ERROR_CATEGORIES.find(cat => cat.id === id)?.name ?? id) + ' (' + row.confirmed + ')')
         if (frequent.length) addFact(packet, 'player-error-types', 'archive',
           'Повторяющиеся типы ошибок · ' + frequent.join(', ') + '.')
         return { ownMoves: own.length }
@@ -112,10 +111,10 @@ export function buildToolRunner(packet: FactPacket, mode: CoachMode, signal: Abo
         const completed = state.endgames.filter(row => row.success).length
         addFact(packet, 'player-training', 'archive', 'Тактика · ' + solved + '/' + state.attempts.length +
           ' успешных попыток. Эндшпили · ' + completed + '/' + state.endgames.length + '.')
-        const skills = computeSkills({ games: state.games, reviews: state.reviews, attempts: state.attempts, openings: state.openings, endgames: state.endgames })
+        const skills = computeSkills({ games: state.games, reviews: state.reviews, attempts: state.attempts, openings: state.openings, endgames: state.endgames, exercises: state.exercises })
         const summary = skillsSummary(skills)
         if (summary.rated.length) addFact(packet, 'player-skills', 'archive', 'Уровень навыков (0–100) · ' +
-          summary.rated.map(row => row.name + ' ' + Math.round(row.score!)).join(', ') + '.')
+          summary.rated.map(row => row.name + ' ' + Math.round(row.score!) + ' (наблюдений: ' + row.sampleSize + (row.level === 'low' ? ', предварительно' : '') + ')').join(', ') + '.')
         if (summary.weakest.length) addFact(packet, 'player-weak-skills', 'archive', 'Слабые навыки · ' +
           summary.weakest.map(row => row.name + ' ' + Math.round(row.score!)).join(', ') + '.')
         const due = dueCards(state.srs)
@@ -129,7 +128,7 @@ export function buildToolRunner(packet: FactPacket, mode: CoachMode, signal: Abo
 
 export async function collectForQuestion(packet: FactPacket, mode: CoachMode, question: string, tool: ReturnType<typeof buildToolRunner>) {
   const refs = moveReferences(question, packet.legal)
-  const personal = /мне (следует|подходит)|мои |я повторяю|я чаще|мне сейчас|слабые сторон|статистик/i.test(question)
+  const personal = /мне (следует|подходит)|мои |я повторяю|я чаще|мне сейчас|слабые (сторон|навыки)|статистик|план (занятия|трениров)/i.test(question)
   if (personal) for (const name of ['get_game_statistics','get_previous_mistakes','get_training_results','get_repertoire']) await tool(name)
   if (mode === 'opening' || packet.context.openingId || /дебют|ECO/i.test(question)) await tool('get_opening_info')
   if (mode === 'review' && !personal) await tool('get_previous_mistakes')

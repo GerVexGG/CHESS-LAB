@@ -77,7 +77,7 @@ export function positionFacts(context: CoachContext, mode: CoachMode): FactPacke
   const fen = board.fen()
   const node = context.scope + '/' + board.history().length + '/' + fen
   const legal = board.moves({ verbose: true }).map(move => ({ san: move.san, uci: move.lan }))
-  const packet: FactPacket = { fen, node, context, turn: board.turn(), facts: [], legal, candidates: [], hidden: mode === 'guided' && Boolean(context.training?.hidden), warnings: [] }
+  const packet: FactPacket = { fen, node, context, turn: board.turn(), facts: [], legal, candidates: [], hidden: Boolean(context.training?.hidden), warnings: [] }
   const add = (id: string, source: Fact['source'], text: string, squares?: string[]) => addFact(packet, id, source, text, squares)
   const view = inspectPosition(board)
   const player = sideName(board.turn())

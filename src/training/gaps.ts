@@ -1,79 +1,52 @@
-import { replay, START } from '../core/chess'
-import { identifyOpening, openingIndex } from '../core/study'
+import { Chess } from 'chess.js'
+import { fenKey, play, START } from '../core/chess'
 import type { Game, Opening } from '../core/types'
-
-// ---------------------------------------------------------------------------
-// Обнаружение пробелов в дебютном репертуаре по сыгранным партиям.
-//
-// Для каждой завершённой партии из начальной позиции определяется самая
-// глубокая линия каталога, с которой совпадают ходы. Если партия отклоняется
-// от теории до конца линии, фиксируется пробел: пользователь не знает
-// продолжения в этой точке.
-// ---------------------------------------------------------------------------
+import { isPersonalGame } from './errors'
 
 export type OpeningGap = {
+  key: string
   openingId: string
   name: string
   eco: string
-  /** Номер полухода, на котором партия отошла от линии (1-индексация). */
+  fen: string
   divergedAt: number
-  /** Полная длина линии в каталоге. */
-  lineLength: number
-  /** Продолжение теории, которое стоит изучить. */
   expected: string[]
-  /** Партии, в которых встретился пробел. */
-  games: { id: string; at: number; result: 'win' | 'loss' | 'draw' }[]
-  /** Находится ли линия в репертуаре пользователя. */
-  inRepertoire: boolean
+  games: string[]
 }
 
-export function openingGaps(
-  games: Game[],
-  openings: Opening[],
-  repertoireIds: Set<string>,
-): OpeningGap[] {
-  const index = openingIndex(openings)
-  const played = games.filter(game => game.fen === START && game.outcome && game.plies.length >= 2)
-  const gaps = new Map<string, OpeningGap>()
-
-  for (const game of played) {
-    const moves = game.plies.map(ply => ply.uci)
-    const opening = identifyOpening(game, index)
-    if (!opening || opening.custom) continue
-
-    // Найти, на каком полуходе партия отошла от линии каталога.
-    const board = replay(START, moves)
-    const history = board.history({ verbose: true })
-    let divergedAt = -1
-    const limit = Math.min(opening.moves.length, moves.length)
-    for (let i = 0; i < limit; i++) {
-      if (opening.moves[i] !== moves[i]) {
-        divergedAt = i + 1
-        break
-      }
+export function openingGaps(games: Game[], openings: Opening[], repertoireIds: Set<string>): OpeningGap[] {
+  const repertoire = new Map<string, { opening: Opening; moves: Set<string> }>()
+  for (const opening of openings) {
+    if (!repertoireIds.has(opening.id)) continue
+    const board = new Chess()
+    for (const move of opening.moves) {
+      const key = fenKey(board.fen())
+      if (!play(board, move)) break
+      const entry = repertoire.get(key) ?? { opening, moves: new Set<string>() }
+      entry.moves.add(move)
+      repertoire.set(key, entry)
     }
-    // Партия короче линии, но совпадает по пройденным ходам — пробела нет.
-    if (divergedAt === -1 && moves.length < opening.moves.length) continue
-    // Партия полностью прошла линию — теории хватает.
-    if (divergedAt === -1) continue
-
-    const entry = gaps.get(opening.id) ?? {
-      openingId: opening.id,
-      name: opening.name,
-      eco: opening.eco,
-      divergedAt,
-      lineLength: opening.moves.length,
-      expected: opening.moves.slice(divergedAt - 1),
-      games: [],
-      inRepertoire: repertoireIds.has(opening.id),
-    }
-    entry.games.push({
-      id: game.id,
-      at: game.created,
-      result: game.outcome?.winner === undefined ? 'draw' : game.outcome.winner === game.config.player ? 'win' : 'loss',
-    })
-    gaps.set(opening.id, entry)
   }
 
+  const gaps = new Map<string, OpeningGap>()
+  for (const game of games) {
+    if (!isPersonalGame(game) || game.fen !== START || !game.outcome || game.technicalFailure || game.intervened ||
+        game.outcome.reason === 'Партия прервана' || game.plies.some(ply => ply.source === 'override' || ply.source === 'expedited')) continue
+    const board = new Chess()
+    for (const [index, ply] of game.plies.entries()) {
+      const fen = board.fen()
+      const key = fenKey(fen)
+      const entry = board.turn() === game.config.player ? repertoire.get(key) : undefined
+      if (!play(board, ply.uci)) break
+      if (!entry || entry.moves.has(ply.uci)) continue
+      const gap = gaps.get(key) ?? {
+        key, openingId: entry.opening.id, name: entry.opening.name, eco: entry.opening.eco,
+        fen, divergedAt: index + 1, expected: [...entry.moves], games: [],
+      }
+      if (!gap.games.includes(game.id)) gap.games.push(game.id)
+      gaps.set(key, gap)
+      break
+    }
+  }
   return [...gaps.values()].sort((a, b) => b.games.length - a.games.length)
 }

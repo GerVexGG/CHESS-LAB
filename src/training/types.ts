@@ -52,6 +52,7 @@ export type SkillInput = {
   attempts: import('../core/types').Attempt[]
   openings: import('../core/types').OpeningProgress[]
   endgames: import('../core/types').EndgameResult[]
+  exercises?: Exercise[]
 }
 
 // ---------------------------------------------------------------------------
@@ -154,7 +155,7 @@ export type ReviewCard = {
 // Персональный план обучения.
 // ---------------------------------------------------------------------------
 export type PlanSegmentKind =
-  | 'review' | 'tactics' | 'opening' | 'endgame' | 'weak' | 'practical'
+  | 'review' | 'errors' | 'tactics' | 'opening' | 'endgame' | 'weak' | 'practical'
 
 export type PlanSegment = {
   kind: PlanSegmentKind

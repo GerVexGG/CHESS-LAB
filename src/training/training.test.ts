@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Chess } from 'chess.js'
 import { retrievability, intervalDays, initState, nextState, gradeFromOutcome, scheduleReview, FACTOR, DECAY } from './repetition'
+import { openingGaps } from './gaps'
 import { classifyMove, classifyErrors, ERROR_LOSS_THRESHOLD } from './errors'
-import { computeSkills, ownMoves, skillsSummary } from './skills'
+import { computeSkills, skillsSummary } from './skills'
 import { exerciseFromError, checkExerciseMove, skillForError } from './exercises'
 import { generatePlan, dueCards, MIN_PLAN_MINUTES, MAX_PLAN_MINUTES } from './plan'
 import type { Attempt, EndgameResult, Game, MoveReview, OpeningProgress, Review } from '../core/types'
@@ -10,7 +11,7 @@ import type { ClassifiedError, Exercise, ReviewCard } from './types'
 
 const game = (over: Partial<Game> = {}): Game => ({
   id: 'g1', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
-  plies: [], future: [], config: { player: 'w', engine: 'stockfish', elo: 1200, depth: 10, think: 300, threads: 1, hash: 16, minutes: 3, increment: 2, profile: '', style: { aggression: 0, exchange: 0, sacrifice: 0, openness: 0, risk: 0, mistakes: 0, speed: 0 }, max: false, repertoire: '' },
+  plies: [{ uci: 'e2e4', spent: 1000, clock: { w: 180_000, b: 180_000 }, source: 'player' }], future: [], config: { player: 'w', engine: 'stockfish', elo: 1200, depth: 10, think: 300, threads: 1, hash: 16, minutes: 3, increment: 2, profile: '', style: { aggression: 0, exchange: 0, sacrifice: 0, openness: 0, risk: 0, mistakes: 0, speed: 0 }, max: false, repertoire: '' },
   paused: false, anchor: null, clock: { w: 180_000, b: 180_000 }, elapsed: 0, created: Date.now(), updated: Date.now(), favorite: false, tags: [], notes: '', mode: 'versus', ...over,
 })
 
@@ -42,6 +43,16 @@ describe('FSRS-5 повторение', () => {
     expect(fail.stability).toBeLessThan(initial.stability)
     expect(fail.difficulty).toBeGreaterThanOrEqual(1)
     expect(fail.difficulty).toBeLessThanOrEqual(10)
+  })
+
+  it('применяет краткосрочную стабильность при повторе до истечения суток', () => {
+    const initial = initState(3)
+    const now = 2 * 86_400_000
+    const answer = { success: true, hinted: false, attempts: 1 }
+    const sameDay = scheduleReview(initial, now - 60_000, answer, now)
+    expect(sameDay.elapsedDays).toBe(0)
+    expect(sameDay.state.stability).toBeCloseTo(3.173 * Math.exp(0.51655 * 0.6621), 8)
+    expect(nextState(initial, 0, 1).stability).toBeCloseTo(3.173 * Math.exp(0.51655 * (0.6621 - 2)), 8)
   })
 
   it('переводит исход решения в оценку с учётом подсказок и попыток', () => {
@@ -89,6 +100,10 @@ describe('классификация ошибок', () => {
     const errors = classifyErrors(games, [review])
     expect(errors.length).toBe(1)
     expect(errors[0].color).toBe('w')
+    expect(classifyErrors([game({ imported: true })], [review])).toEqual([])
+    expect(classifyErrors([game({ mode: 'engines' })], [review])).toEqual([])
+    expect(classifyErrors([], [review])).toEqual([])
+    expect(classifyErrors(games, [{ ...review, moves: [move({ move: 'd2d4' })] }])).toEqual([])
   })
 })
 
@@ -120,7 +135,7 @@ describe('карта навыков', () => {
 
 describe('упражнения из собственных партий', () => {
   it('создаёт упражнение из ошибки', () => {
-    const error: ClassifiedError = { ...move({ color: 'b', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', move: 'g8f6', best: 'd7d5' }), gameId: 'g1', category: 'opening', approximate: [], confirmed: true, at: 1, gameLabel: 'Партия' }
+    const error: ClassifiedError = { ...move({ color: 'b', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', move: 'g8f6', best: 'd7d5' }), gameId: 'g1', category: 'opening', approximate: [], confirmed: true, at: 1, gameLabel: 'Партия' }
     const exercise = exerciseFromError(game(), error)
     expect(exercise.kind).toBe('error')
     expect(exercise.fen).toBe(error.fen)
@@ -164,5 +179,25 @@ describe('план обучения', () => {
     const plan = generatePlan(30, { skills, cards: [card], errors: [], puzzles: [], openings: [], repertoireIds: new Set(), now: Date.now() })
     expect(plan.starter).toBe(false)
     expect(plan.segments[0].kind).toBe('review')
+  })
+})
+
+
+describe('отклонения от репертуара', () => {
+  const lines = [
+    { id: '1', name: 'Линия 1', eco: 'A00', key: '', moves: ['e2e4', 'e7e5', 'g1f3'] },
+    { id: '2', name: 'Линия 2', eco: 'A00', key: '', moves: ['e2e4', 'e7e5', 'f1c4'] },
+  ]
+  const ids = new Set(lines.map(line => line.id))
+  function played(moves: string[]) {
+    return game({ outcome: { reason: 'Мат' },
+      plies: moves.map(uci => ({ uci, spent: 0, clock: { w: 0, b: 0 } })) })
+  }
+
+  it('разрешает несколько ходов репертуара и не считает ответы соперника ошибками', () => {
+    expect(openingGaps([played(['e2e4', 'e7e5', 'f1c4']), played(['e2e4', 'c7c5', 'c2c3'])], lines, ids)).toEqual([])
+    expect(openingGaps([played(['e2e4', 'e7e5', 'd2d3'])], lines, ids)).toMatchObject([
+      { divergedAt: 3, expected: ['g1f3', 'f1c4'], games: ['g1'] },
+    ])
   })
 })

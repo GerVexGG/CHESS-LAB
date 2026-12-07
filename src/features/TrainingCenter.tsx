@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, ArrowRight, BookOpen, BrainCircuit, CalendarClock, Check, ChevronRight,
   Flag, Lightbulb, ListPlus, Play, Plus, Sparkles, Star, Target, Trash2, TrendingUp,
 } from 'lucide-react'
-import { replay, variation } from '../core/chess'
-import { engineSearch, score } from '../core/engine'
+import { replay, START, variation } from '../core/chess'
+import { engineSearch, stopEngine } from '../core/engine'
+import { objectiveLoss } from '../core/human-moves'
 import { analyse, useLab } from '../core/store'
 import { Board, BoardNav, Empty, Field, PageHeader, useCorpus, useFlip } from '../ui/common'
 import { SplitGrip } from '../ui/SplitGrip'
@@ -12,8 +13,8 @@ import { CoachButton } from './AiCoach'
 import {
   ERROR_CATEGORIES, classifyErrors, computeSkills, dueCards, errorBreakdown, exerciseFromError,
   favoriteIds, generatePlan, checkExerciseMove, openingGaps, recordAttempt, newCollection,
-  renameCollection, scheduleReview, skillsSummary,
-  type ClassifiedError, type Exercise, type SkillProfile,
+  renameCollection, scheduleReview, skillsSummary, solutionLine, initState,
+  type ClassifiedError, type Exercise, type PlanSegmentKind, type SkillProfile,
 } from '../training'
 import type { Opening, Puzzle } from '../core/types'
 import { endgameLessons } from './Training'
@@ -27,34 +28,38 @@ const SECTIONS: [Section, string][] = [
 
 export function TrainingCenter({ playFrom }: { playFrom: (fen: string) => void }) {
   const [section, setSection] = useState<Section>('today')
+  const [repeatRequest, requestRepeat] = useState(0)
+  const navigate = (next: Section) => { requestRepeat(0); setSection(next) }
   const state = useLab()
   const { data: puzzles } = useCorpus('puzzles')
-  const { data: catalog } = useCorpus('openings')
+  const { data: openings } = useCorpus('openings')
+  const catalog = useMemo(() => [...openings, ...state.customOpenings], [openings, state.customOpenings])
 
   const skills = useMemo(() => computeSkills({
     games: state.games, reviews: state.reviews, attempts: state.attempts,
-    openings: state.openings, endgames: state.endgames,
-  }), [state.games, state.reviews, state.attempts, state.openings, state.endgames])
+    openings: state.openings, endgames: state.endgames, exercises: state.exercises,
+  }), [state.games, state.reviews, state.attempts, state.openings, state.endgames, state.exercises])
   const errors = useMemo(() => classifyErrors(state.games, state.reviews), [state.games, state.reviews])
   const repertoireIds = useMemo(() => new Set(state.openings.filter(row => row.repertoire).map(row => row.id)), [state.openings])
-  const due = useMemo(() => dueCards(state.srs), [state.srs])
+  const due = dueCards(state.srs).filter(card => state.exercises.some(exercise => exercise.id === card.refId))
+  const repeat = () => { requestRepeat(n => n + 1); setSection('practice') }
 
   return <><PageHeader title="Центр обучения" subtitle="Персональная система тренировок на основе ваших партий">
     <div className="row wrap">
-      {due.length > 0 && <button className="primary" onClick={() => setSection('practice')}><Play size={16} /> Повторить {due.length} карточки</button>}
+      {due.length > 0 && <button className="primary" onClick={repeat}><Play size={16} /> Повторить {due.length} карточки</button>}
       <button className="secondary" onClick={() => useLab.getState().go('coach')}>Тренер <ArrowRight size={15} /></button>
     </div>
   </PageHeader>
     <div className="segmented training-sections">{SECTIONS.map(([id, label]) =>
-      <button key={id} className={section === id ? 'selected' : ''} onClick={() => setSection(id)}>{label}</button>)}</div>
+      <button key={id} className={section === id ? 'selected' : ''} onClick={() => navigate(id)}>{label}</button>)}</div>
     <div className="training-body">
-      {section === 'today' && <TodaySection skills={skills} errors={errors} due={due} puzzles={puzzles} catalog={catalog} repertoireIds={repertoireIds} onNavigate={setSection} playFrom={playFrom} />}
+      {section === 'today' && <TodaySection skills={skills} errors={errors} due={due} puzzles={puzzles} catalog={catalog} repertoireIds={repertoireIds} onNavigate={navigate} playFrom={playFrom} repeat={repeat} />}
       {section === 'skills' && <SkillsSection skills={skills} />}
-      {section === 'errors' && <ErrorsSection errors={errors} onNavigate={setSection} />}
+      {section === 'errors' && <ErrorsSection errors={errors} onNavigate={navigate} />}
       {section === 'tactics' && <TacticsSection puzzles={puzzles} />}
       {section === 'openings' && <OpeningsSection catalog={catalog} repertoireIds={repertoireIds} />}
       {section === 'endgames' && <EndgamesSection />}
-      {section === 'practice' && <PracticeSection errors={errors} playFrom={playFrom} />}
+      {section === 'practice' && <PracticeSection key={repeatRequest} errors={errors} playFrom={playFrom} repeat={repeatRequest > 0} />}
       {section === 'progress' && <ProgressSection skills={skills} errors={errors} />}
     </div>
   </>
@@ -63,26 +68,38 @@ export function TrainingCenter({ playFrom }: { playFrom: (fen: string) => void }
 // ---------------------------------------------------------------------------
 // Сегодня
 // ---------------------------------------------------------------------------
-function TodaySection({ skills, errors, due, puzzles, catalog, repertoireIds, onNavigate, playFrom }: {
+function TodaySection({ skills, errors, due, puzzles, catalog, repertoireIds, onNavigate, playFrom, repeat }: {
   skills: SkillProfile[]; errors: ClassifiedError[]; due: ReturnType<typeof dueCards>;
   puzzles: Puzzle[]; catalog: Opening[];
-  repertoireIds: Set<string>; onNavigate: (s: Section) => void; playFrom: (fen: string) => void
+  repertoireIds: Set<string>; onNavigate: (s: Section) => void; playFrom: (fen: string) => void; repeat: () => void
 }) {
   const { srs, studyPlans, put } = useLab()
   const [minutes, setMinutes] = useState(20)
+  const [selected, setSelected] = useState(studyPlans[0]?.id ?? '')
   const summary = skillsSummary(skills)
-  const plan = useMemo(() => generatePlan(minutes, {
-    skills, cards: srs, errors, puzzles, openings: catalog, repertoireIds, now: Date.now(),
+  const draft = useMemo(() => generatePlan(minutes, {
+    skills, cards: due, errors, puzzles, openings: catalog, repertoireIds, now: Date.now(),
   }), [minutes, skills, srs, errors, puzzles, catalog, repertoireIds])
+  const saved = studyPlans.find(plan => plan.id === selected)
+  const plan = saved ?? draft
+  const openStep = (kind: PlanSegmentKind) => {
+    if (kind === 'review') repeat()
+    else if (kind === 'practical') playFrom(START)
+    else onNavigate(({ errors: 'errors', weak: 'skills', tactics: 'tactics', opening: 'openings', endgame: 'endgames' } as const)[kind])
+  }
   return <div className="stack today-grid">
     <section className="panel stack">
       <h2><CalendarClock size={18} /> План на занятие</h2>
-      <Field label="Длительность"><select value={minutes} onChange={e => setMinutes(Number(e.target.value))}>
+      <Field label="Длительность"><select value={plan.minutes} onChange={e => { setSelected(''); setMinutes(Number(e.target.value)) }}>
         {[5, 10, 15, 20, 30, 45, 60].map(m => <option key={m} value={m}>{m} минут</option>)}</select></Field>
+      {!!studyPlans.length && <Field label="Сохранённое занятие"><select value={saved?.id ?? ''} onChange={event => setSelected(event.target.value)}>
+        <option value="">Новое занятие</option>
+        {studyPlans.map(item => <option key={item.id} value={item.id}>{new Date(item.at).toLocaleString('ru-RU')} · {item.minutes} мин</option>)}
+      </select></Field>}
       {plan.starter && <p className="muted small">Пока данных мало, поэтому составлен прозрачный стартовый план. Он будет уточняться по мере накопления результатов.</p>}
       <div className="stack plan-segments">{plan.segments.map((segment, i) =>
-        <div className="plan-row" key={i}><span className="tag mono">{segment.minutes}′</span><div><strong>{segment.title}</strong><small className="muted">{segment.reason}</small></div></div>)}</div>
-      <button className="primary" onClick={() => put('studyPlans', plan)}><Sparkles size={16} /> Сохранить план</button>
+        <div className="plan-row" key={i}><span className="tag mono">{segment.minutes}′</span><div><strong>{segment.title}</strong><small className="muted">{segment.reason}</small></div><button className="text-button" onClick={() => openStep(segment.kind)}>Открыть</button></div>)}</div>
+      <button className="primary" disabled={Boolean(saved)} onClick={() => { put('studyPlans', plan); setSelected(plan.id) }}><Sparkles size={16} /> Сохранить план</button>
     </section>
     <section className="panel stack">
       <h2><Target size={18} /> Сводка</h2>
@@ -115,7 +132,7 @@ function SkillsSection({ skills }: { skills: SkillProfile[] }) {
         {skill.score != null
           ? <><div className="skill-meter"><i style={{ width: Math.round(skill.score) + '%' }} /></div>
             <div className="row between small"><span className="mono">{Math.round(skill.score)}</span>
-              <span className="muted">выборка {skill.sampleSize}</span></div>
+              <span className="muted">выборка {skill.sampleSize}{skill.level === 'low' ? ' · предварительно' : ''}</span></div>
             {skill.delta != null && <span className={'tag ' + (skill.delta >= 0 ? 'green' : 'danger')}>{skill.delta >= 0 ? '+' : ''}{Math.round(skill.delta)} за 30 дней</span>}
             <ul className="small muted">{skill.evidence.map((line, i) => <li key={i}>{line}</li>)}</ul></>
           : <Empty>Нет данных для оценки.</Empty>}
@@ -140,7 +157,7 @@ function ErrorsSection({ errors, onNavigate }: { errors: ClassifiedError[]; onNa
   const exerciseKeys = new Set(exercises.map(e => e.fen + ':' + e.moves[0]))
   function create(error: ClassifiedError) {
     const game = useLab.getState().games.find(g => g.id === error.gameId)
-    put('exercises', exerciseFromError(game, error))
+    if (!saveExercise(game, error, put)) return
     useLab.getState().notify('Упражнение создано')
   }
   return <div className="stack">
@@ -202,7 +219,10 @@ function TacticsSection({ puzzles }: { puzzles: Puzzle[] }) {
       {collections.map(set => <div className="record-line" key={set.id}>
         <span>{set.name} · {set.puzzleIds.length}</span>
         <div className="row">
-          <button className="text-button" disabled={!set.puzzleIds.length} onClick={() => go(set.puzzleIds[0])}>Открыть</button>
+          {!!set.puzzleIds.length && <select aria-label={'Задачи · ' + set.name} value="" onChange={event => go(event.target.value)}>
+            <option value="">Открыть задачу</option>
+            {set.puzzleIds.map(id => <option key={id} value={id}>{id}</option>)}
+          </select>}
           <button className="text-button" onClick={() => { const n = prompt('Название подборки', set.name); if (n) put('puzzleSets', renameCollection(set, n)) }}>Переименовать</button>
           <button className="text-button danger" onClick={() => remove('puzzleSets', set.id)}><Trash2 size={14} /></button>
         </div>
@@ -222,15 +242,16 @@ function OpeningsSection({ catalog, repertoireIds }: { catalog: Opening[]; reper
   return <div className="stack">
     <section className="panel stack">
       <h2><BookOpen size={18} /> Пробелы в дебютной подготовке</h2>
-      <p className="muted small">По вашим партиям: где вы отклонялись от теории раньше конца линии.</p>
+      <p className="muted small">Ваши ходы, которые расходятся с сохранённым репертуаром в той же позиции.</p>
       {gaps.length
-        ? gaps.slice(0, 30).map(gap => <div className="error-row panel" key={gap.openingId}>
+        ? gaps.slice(0, 30).map(gap => <div className="error-row panel" key={gap.key}>
           <div className="stack"><strong>{gap.name}</strong>
-            <small className="muted">{gap.eco} · отход на полуходе {gap.divergedAt} из {gap.lineLength}{gap.inRepertoire ? ' · в репертуаре' : ''}</small>
-            <p className="small">Стоит изучить: {variation('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', gap.expected.slice(0, 6)).join(' ')}</p></div>
+            <small className="muted">{gap.eco} · отход на полуходе {gap.divergedAt}</small>
+            <p className="small">Ходы репертуара · {gap.expected.map(move => variation(gap.fen, [move])[0]).join(', ')}</p>
+            <button className="text-button" onClick={() => analyse(gap.fen, [], 0)}>Открыть позицию</button></div>
           <span className="tag">{gap.games.length} партий</span>
         </div>)
-        : <Empty>Сыграйте партии из начальной позиции, чтобы найти пробелы в подготовке.</Empty>}
+        : <Empty>Добавьте линии в репертуар. Здесь появятся отклонения от них в сыгранных партиях.</Empty>}
     </section>
     <button className="secondary" onClick={() => go('openings')}>Открыть библиотеку дебютов <ArrowRight size={15} /></button>
   </div>
@@ -256,19 +277,28 @@ function EndgamesSection() {
 // ---------------------------------------------------------------------------
 // Практика: решение упражнений из собственных партий + интервальное повторение
 // ---------------------------------------------------------------------------
-function PracticeSection({ errors, playFrom }: { errors: ClassifiedError[]; playFrom: (fen: string) => void }) {
+function saveExercise(game: Parameters<typeof exerciseFromError>[0], error: ClassifiedError, put: ReturnType<typeof useLab.getState>['put']) {
+  const exercise = exerciseFromError(game, error)
+  if (!exercise.moves.length) return undefined
+  put('exercises', exercise)
+  put('srs', { id: exercise.id, kind: exercise.kind, refId: exercise.id, label: exercise.source.label,
+    fen: exercise.fen, state: initState(3), due: exercise.created, lastReview: 0, reps: 0, lapses: 0 })
+  return exercise
+}
+
+function PracticeSection({ errors, playFrom, repeat }: { errors: ClassifiedError[]; playFrom: (fen: string) => void; repeat: boolean }) {
   const { exercises, srs, put } = useLab()
-  const [queue, setQueue] = useState<string[]>([])
-  const due = dueCards(srs)
+  const due = dueCards(srs).filter(card => exercises.some(exercise => exercise.id === card.refId))
+  const [queue, setQueue] = useState(() => repeat ? due.map(card => card.refId) : [])
   const cardsByRef = new Map(srs.map(card => [card.refId, card]))
   const all = useMemo(() => [...exercises].sort((a, b) => b.created - a.created), [exercises])
   const [active, setActive] = useState<string>()
 
   function complete(exercise: Exercise, grade: { success: boolean; hinted: boolean; attempts: number; seconds: number; tried: string[] }) {
     const card = cardsByRef.get(exercise.id)
-    const next = scheduleReview(card?.state ?? null, card?.lastReview ?? 0, grade)
+    const next = scheduleReview(card?.reps ? card.state : null, card?.lastReview ?? 0, grade)
     put('srs', {
-      id: card?.id ?? crypto.randomUUID(), kind: exercise.kind, refId: exercise.id, label: exercise.source.label,
+      id: card?.id ?? exercise.id, kind: exercise.kind, refId: exercise.id, label: exercise.source.label,
       fen: exercise.fen, state: next.state, due: next.due, lastReview: Date.now(),
       reps: (card?.reps ?? 0) + 1, lapses: (card?.lapses ?? 0) + (grade.success ? 0 : 1),
     })
@@ -279,9 +309,8 @@ function PracticeSection({ errors, playFrom }: { errors: ClassifiedError[]; play
 
   function startError(error: ClassifiedError) {
     const game = useLab.getState().games.find(g => g.id === error.gameId)
-    const exercise = exerciseFromError(game, error)
-    put('exercises', exercise)
-    setActive(exercise.id)
+    const exercise = saveExercise(game, error, put)
+    if (exercise) setActive(exercise.id)
   }
 
   if (active) {
@@ -332,42 +361,67 @@ function ExerciseSolver({ exercise, onDone, onExit, playFrom }: {
   const [started] = useState(Date.now())
   const [flip, turn] = useFlip(exercise.color === 'b')
   const stockfish = useLab(state => state.engines[0])
-  const board = useMemo(() => replay(exercise.fen, status === 'solved' ? exercise.moves.slice(0, 1) : []), [exercise, status])
-  const bestSan = useMemo(() => variation(exercise.fen, [exercise.moves[0]])[0], [exercise])
+  const [solvedLine, setSolvedLine] = useState<string[]>([])
+  const [cursor, setCursor] = useState(0)
+  const live = useRef(false)
+  const checking = useRef(false)
+  useEffect(() => {
+    live.current = true
+    return () => { live.current = false; if (checking.current) stopEngine('exercise') }
+  }, [])
+  const line = status === 'solved' ? solvedLine : exercise.moves
+  const board = useMemo(() => replay(exercise.fen, line.slice(0, cursor)), [exercise.fen, line, cursor])
+  const bestSan = useMemo(() => variation(exercise.fen, line).join(' '), [exercise.fen, line])
 
-  async function evaluateLoss(uci: string): Promise<number | null> {
-    try {
-      const result = await engineSearch('coach-tool', { fen: exercise.fen, moves: [], depth: 14, timeMs: 600, multiPv: 4 })
-      const best = result.lines[0]
-      const mine = result.lines.find(line => line.pv[0] === uci)
-      if (best && mine && best.mate == null && mine.mate == null) return Math.max(0, score(best) - score(mine))
-      return null
-    } catch { return null }
+  function accept(moves: string[], alternative: boolean) {
+    setSolvedLine(solutionLine(exercise.fen, moves))
+    setCursor(1)
+    setStatus('solved')
+    setNote(alternative ? 'Верно! Найдено равноценное сильное продолжение.' : 'Верно! Ход совпадает с решением.')
+  }
+
+  async function tryAlternative(uci: string) {
+    const request = { fen: exercise.fen, depth: 16, timeMs: 750, multiPv: 4 }
+    const result = await engineSearch('exercise', request)
+    if (!live.current) return
+    let best = result.lines[0]
+    let candidate = result.lines.find(row => row.pv[0] === uci)
+    if (best?.pv[0] && !candidate) {
+      const pair = await engineSearch('exercise', { ...request, roots: [best.pv[0], uci], multiPv: 2 })
+      best = pair.lines.find(row => row.pv[0] === best?.pv[0]) ?? best
+      candidate = pair.lines.find(row => row.pv[0] === uci)
+    }
+    if (!live.current) return
+    if (!best?.pv[0] || !candidate?.pv[0] || Math.min(best.depth, candidate.depth) < 8) {
+      setNote('Движок пока не подтвердил оценку этого хода. Попробуйте ещё раз.')
+      return
+    }
+    const mateSign = (score: typeof candidate) => score.mate == null ? 0 : Math.sign(score.mate || 1)
+    if (mateSign(candidate) >= mateSign(best) && await checkExerciseMove(exercise, uci, () => objectiveLoss(best, candidate!))) {
+      if (live.current) accept(candidate.pv, true)
+    } else {
+      setTried(list => [...list, uci])
+      setNote('Движок оценил этот ход ниже решения. Попробуйте ещё раз.')
+    }
   }
 
   function playMove(uci: string): boolean {
-    if (status !== 'active' || busy) return false
-    const direct = checkExerciseMove(exercise, uci)
-    if (direct === true) {
-      setStatus('solved')
-      setNote('Верно! Ход совпадает с решением.')
+    if (status !== 'active' || checking.current) return false
+    if (checkExerciseMove(exercise, uci) === true) {
+      accept(uci === exercise.moves[0] ? exercise.moves : [uci], uci !== exercise.moves[0])
       return true
     }
     if (!stockfish) {
-      setTried(list => [...list, uci])
-      setNote('Этот ход не совпадает с решением. Попробуйте ещё раз.')
+      setNote('Для проверки этого хода нужен установленный Stockfish.')
       return false
     }
+    checking.current = true
     setBusy(true)
-    void Promise.resolve(checkExerciseMove(exercise, uci, evaluateLoss)).then(accepted => {
-      setBusy(false)
-      if (accepted) {
-        setStatus('solved')
-        setNote('Верно! Равноценное сильное продолжение.')
-      } else {
-        setTried(list => [...list, uci])
-        setNote('Этот ход слабее решения. Попробуйте ещё раз или покажите решение.')
-      }
+    void tryAlternative(uci).catch(() => {
+      if (live.current) setNote('Проверка движком недоступна. Попытка не учитывается.')
+    }).finally(() => {
+      checking.current = false
+      if (live.current) setBusy(false)
     })
     return false
   }
@@ -375,6 +429,7 @@ function ExerciseSolver({ exercise, onDone, onExit, playFrom }: {
   function reveal() {
     setHint(true)
     setStatus('revealed')
+    setCursor(1)
     setNote('')
   }
   function report(success: boolean) {
@@ -386,28 +441,27 @@ function ExerciseSolver({ exercise, onDone, onExit, playFrom }: {
       <div className="player-line"><span className="section-icon cyan"><Target size={16} /></span>
         <div><strong>Найдите лучший ход</strong><small>{exercise.source.label}</small></div></div>
       <Board fen={board.fen()} flip={flip} canMove={status === 'active' && !busy} playMove={playMove}
-        arrows={hint || status !== 'active' ? [{ startSquare: exercise.moves[0].slice(0, 2), endSquare: exercise.moves[0].slice(2, 4), color: '#9fd651' }] : []} />
-      <BoardNav current={status === 'solved' ? 1 : 0} last={1} navigate={n => { if (n === 0) setStatus('active'); else if (status !== 'active') setStatus('solved') }} flip={turn} />
+        arrows={status !== 'active' && line[cursor] ? [{ startSquare: line[cursor].slice(0, 2), endSquare: line[cursor].slice(2, 4), color: '#9fd651' }] : []} />
+      <BoardNav current={cursor} last={status === 'active' ? 0 : line.length} navigate={setCursor} flip={turn} />
     </div>
     <SplitGrip />
     <div className="panel stack practice-console">
       <h2>Упражнение</h2>
       <p className="muted small">{exercise.explanation}</p>
       <CoachButton context={{ scope: 'exercise:' + exercise.id, label: 'Упражнение · ' + exercise.source.label, start: exercise.fen, moves: [],
-        training: { label: exercise.explanation, hidden: status === 'active', solution: exercise.moves } }} text={status === 'active' ? 'Подсказка ИИ-тренера' : 'Обсудить с ИИ'} />
+        training: { label: exercise.explanation, hidden: status === 'active', solution: status === 'active' ? undefined : line } }} text={status === 'active' ? 'Подсказка ИИ-тренера' : 'Обсудить с ИИ'} />
       {status === 'solved' && <div className="positive row exercise-feedback"><Check size={18} /> Решено</div>}
       {note && <p className="muted exercise-feedback">{note}</p>}
       {status !== 'active' && <div className="subsection stack"><h3>Решение · {bestSan}</h3><p className="small">{exercise.explanation}</p></div>}
       <div className="row wrap">
-        {status === 'active' && <button className="secondary" onClick={reveal}><Lightbulb size={16} /> Показать решение</button>}
+        {status === 'active' && <button className="secondary" disabled={busy} onClick={reveal}><Lightbulb size={16} /> Показать решение</button>}
         {status === 'solved' && <button className="primary" onClick={() => report(true)}><Check size={16} /> Далее</button>}
         {status === 'revealed' && <>
-          <button className="primary" onClick={() => report(true)}>Я знал(а) решение</button>
-          <button className="secondary" onClick={() => report(false)}>Записать как ошибку</button>
+          <button className="primary" onClick={() => report(false)}>Записать просмотр решения</button>
         </>}
         <button className="secondary" onClick={onExit}><ArrowRight size={16} /> Пропустить</button>
       </div>
-      <button className="text-button" onClick={() => analyse(exercise.fen, [], 0)}>Открыть в анализе <ChevronRight size={15} /></button>
+      <button className="text-button" onClick={() => analyse(exercise.fen, status === 'active' ? [] : line, cursor)}>Открыть в анализе <ChevronRight size={15} /></button>
       <button className="text-button" onClick={() => playFrom(exercise.fen)}>Играть из позиции <ChevronRight size={15} /></button>
     </div>
   </div>

@@ -1154,6 +1154,7 @@ pub async fn search_engine(
                 | "calibration"
                 | "imitation"
                 | "practice"
+                | "exercise"
                 | "reliability"
         )
     {

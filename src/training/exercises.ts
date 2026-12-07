@@ -19,7 +19,8 @@ export const EQUAL_LOSS_TOLERANCE = 50
 export function skillForError(category: ClassifiedError['category']): SkillId {
   switch (category) {
     case 'opening': return 'openings'
-    case 'endgame': case 'conversion': return 'endgames'
+    case 'endgame': return 'endgames'
+    case 'conversion': return 'conversion'
     case 'materialLoss': case 'missedThreat': case 'missedTactic': case 'badExchange': return 'tactics'
     case 'kingSafety': return 'kingSafety'
     case 'development': return 'openings'
@@ -32,8 +33,7 @@ export function exerciseFromError(game: Game | undefined, error: ClassifiedError
   const color = error.color
   const sideName = color === 'w' ? 'белых' : 'чёрных'
   const explanation = [
-    `В позиции перед вашим ходом ${error.san} (${sideName}) партия потеряла ${error.loss} сантипешек.`,
-    error.note,
+    `В позиции перед вашим ходом ${error.san} (${sideName}) оценка снизилась на ${error.loss} сантипешек.`,
     'Найдите более сильное продолжение за ' + sideName + '.',
   ].filter(Boolean).join(' ')
   return {
@@ -41,7 +41,7 @@ export function exerciseFromError(game: Game | undefined, error: ClassifiedError
     kind: 'error',
     fen: error.fen,
     color,
-    moves: [error.best],
+    moves: solutionLine(error.fen, error.bestLine?.[0] === error.best ? error.bestLine : [error.best]),
     alternatives: [],
     source: { kind: 'game', id: game?.id ?? '', label: game?.title ?? (game?.id ? 'Партия' : 'Разбор') },
     category: error.category,
@@ -80,11 +80,14 @@ export function checkExerciseMove(
 }
 
 /** Применяет линию решения и возвращает следующие позиции для показа. */
-export function solutionLine(exercise: Exercise, firstMove: string): string[] {
-  const board = new Chess(exercise.fen)
-  const played = play(board, firstMove)
-  if (!played) return [firstMove]
-  return [firstMove]
+export function solutionLine(fen: string, moves: string[]): string[] {
+  const board = new Chess(fen)
+  const legal: string[] = []
+  for (const move of moves) {
+    if (!play(board, move)) break
+    legal.push(move)
+  }
+  return legal
 }
 
 /** Добавляет попытку решения к упражнению (не изменяет исходный объект). */
