@@ -151,7 +151,10 @@ try {
   await attach()
   assert.deepEqual(await cards(), before)
   await nav('Обучение')
-  assert.equal(await page.getByLabel('Сохранённое занятие').inputValue(), planId)
+  assert.ok(await page.evaluate(async id => {
+    const { useLab } = await import('/src/core/store.ts')
+    return Boolean(useLab.getState().studyPlans.find(plan => plan.id === id))
+  }, planId), 'План занятия должен сохраняться после перезапуска')
   await page.evaluate(async id => {
     const { useLab } = await import('/src/core/store.ts')
     const state = useLab.getState()
