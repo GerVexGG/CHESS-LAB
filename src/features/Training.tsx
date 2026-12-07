@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronRight, Crosshair, Flag, History, Lightbulb, RotateCcw, SkipForward, Timer } from 'lucide-react'
+import { Check, ChevronRight, Crosshair, Flag, History, Lightbulb, RotateCcw, SkipForward, Star, Timer } from 'lucide-react'
 import { type Color } from 'chess.js'
 import { automaticOutcome, replay, sideName } from '../core/chess'
 import { engineSearch, stopEngine } from '../core/engine'
@@ -10,6 +10,7 @@ import { analyse, useLab } from '../core/store'
 import { sound } from '../ui/sound'
 import { Board, BoardNav, Dialog, Empty, Field, IconButton, PageHeader, Toggle, useCorpus, useFlip } from '../ui/common'
 import { moveReasons } from '../core/position-report'
+import { favoriteIds, FAVORITES_ID, toggleFavorite } from '../training/puzzles'
 import { SplitGrip } from '../ui/SplitGrip'
 import { CoachButton } from './AiCoach'
 
@@ -78,6 +79,8 @@ function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWi
   const conceal = useLab(state => state.settings[0].concealThemes)
   const [now, setNow] = useState(Date.now())
   const [started] = useState(Date.now())
+  const puzzleSets = useLab(state => state.puzzleSets)
+  const favorite = favoriteIds(puzzleSets).has(puzzle.id)
   const lastFailure = useRef(false)
   const usedHint = useRef(false)
   const board = useMemo(() => replay(puzzle.fen, puzzle.moves.slice(0, cursor)), [puzzle, cursor])
@@ -136,7 +139,14 @@ function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWi
     </div>
     <SplitGrip />
     <div className="panel stack tactics-console">
-      <div className="row between"><h2>Упражнение</h2><span className="tag green">{puzzle.rating}</span></div>
+      <div className="row between"><h2>Упражнение</h2><div className="row"><span className="tag green">{puzzle.rating}</span>
+        <IconButton title={favorite ? 'Убрать из избранного' : 'В избранное'} action={() => {
+          const state = useLab.getState()
+          const record = toggleFavorite(state.puzzleSets, puzzle.id)
+          if (record) state.put('puzzleSets', record)
+          else state.remove('puzzleSets', FAVORITES_ID)
+        }}>
+          <Star size={17} fill={favorite ? 'currentColor' : 'none'} /></IconButton></div></div>
       <CoachButton context={{ scope: 'puzzle:' + puzzle.id, label: 'Тактика · ' + puzzle.id, start: puzzle.fen, moves: puzzle.moves.slice(0, cursor),
         training: { label: 'Тактическое упражнение', hidden: status === 'active', solution: status === 'active' ? undefined : puzzle.moves.slice(cursor) } }}
         text={status === 'active' ? 'Подсказка ИИ-тренера' : 'Обсудить решение с ИИ'} />
@@ -168,6 +178,8 @@ export const endgameLessons = [
   { id: 'lucena', name: 'Ладейное окончание', goal: 'Используйте ладью, чтобы укрыть короля от шахов и провести пешку.', fen: '1K6/1P2k3/8/8/8/8/5R2/r7 w - - 0 1', turns: 35, outcome: 'mate' },
   { id: 'bishop', name: 'Слоновое окончание', goal: 'Поддержите проходную и добейтесь превращения или мата.', fen: '6k1/8/5KP1/8/2B5/7b/8/8 w - - 0 1', turns: 24, outcome: 'win' },
   { id: 'knight', name: 'Коневое окончание', goal: 'Помогите пешке пройти, учитывая темпы коня.', fen: '7k/8/5K1P/3N4/8/4n3/8/8 w - - 0 1', turns: 25, outcome: 'win' },
+  { id: 'twoBishops', name: 'Мат двумя слонами', goal: 'Оттесните короля в угол и поставьте мат двумя слонами.', fen: '8/8/8/8/8/8/2B1B3/K6k w - - 0 1', turns: 35, outcome: 'mate' },
+  { id: 'bishopKnight', name: 'Мат слоном и конём', goal: 'Загоните короля в угол цвета слона и поставьте мат слоном и конём.', fen: '8/8/8/8/8/8/8/K1BN3k w - - 0 1', turns: 45, outcome: 'mate' },
   { id: 'hold', name: 'Практика защиты', goal: 'Сохраните ладью и избегайте мата 18 ходов или добейтесь ничьей.', fen: '8/8/8/8/3k4/5r2/4p3/R5K1 w - - 0 1', turns: 18, outcome: 'hold' },
 ]
 

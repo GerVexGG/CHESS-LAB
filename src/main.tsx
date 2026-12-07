@@ -4,6 +4,7 @@ import './ui/style.css'
 import './ui/studio.css'
 import './ui/workspace.css'
 import './ui/coach.css'
+import './ui/training.css'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -13,7 +14,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   Activity, BarChart3, BookOpen, BrainCircuit, ChevronRight, CircleHelp, Crosshair, GitCompare,
   Flag, FolderClock, LayoutGrid, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Square, Upload,
-  Cpu, GitBranch, Power, Swords, Wrench, X, type LucideIcon,
+  Cpu, GitBranch, GraduationCap, Power, Swords, Wrench, X, type LucideIcon,
 } from 'lucide-react'
 import { flush, loadWorkspace, useLab } from './core/store'
 import { pause } from './core/game'
@@ -30,6 +31,7 @@ import { AiCoachDrawer, AiCoachPage, currentCoachContext, openCoach, openCoachPa
 import { AnalysisPage } from './features/AnalysisPage'
 import { OpeningsPage } from './features/OpeningsPage'
 import { EndgamesPage, TacticsPage } from './features/Training'
+import { TrainingCenter } from './features/TrainingCenter'
 import { EditorPage } from './features/EditorPage'
 import { SettingsPage } from './features/SettingsPage'
 import { CoachPage, HistoryPage, StatsPage } from './features/Records'
@@ -42,6 +44,7 @@ const mainNavigation: [Route, string, string, LucideIcon][] = [
   ['home', 'Обзор', 'Overview', LayoutGrid], ['game', 'Играть', 'Play', Swords], ['analysis', 'Анализ', 'Analysis', Activity],
   ['openings', 'Дебюты', 'Openings', BookOpen], ['tactics', 'Тактика', 'Tactics', Crosshair],
   ['endgames', 'Эндшпили', 'Endgames', Flag], ['editor', 'Редактор', 'Editor', Wrench],
+  ['training', 'Обучение', 'Training', GraduationCap],
 ]
 const progressNavigation: [Route, string, string, LucideIcon][] = [
   ['coach', 'Тренер', 'Coach', BrainCircuit], ['history', 'История', 'History', FolderClock],
@@ -141,6 +144,7 @@ function App() {
     openings: <OpeningsPage playFrom={openSetup} />, tactics: <TacticsPage playFrom={openSetup} />, endgames: <EndgamesPage playFrom={openSetup} />,
     editor: <EditorPage playFrom={openSetup} />, coach: <CoachPage />, history: <HistoryPage />, stats: <StatsPage />, settings: <SettingsPage />,
     import: <ImportPage playFrom={openSetup} />, compare: <ComparePage playFrom={openSetup} />, engines: <EngineHub />, aiCoach: <AiCoachPage />,
+    training: <TrainingCenter playFrom={openSetup} />,
   }
   return <div className={'app theme-' + theme + ' backdrop-' + (look.backdrop ?? 'gradient') + (config.pinnedPanels ? '' : ' panels-unpinned') + (config.sidebar ? '' : ' rail') + (look.compact ? ' compact' : '') + (focus ? ' concentration' : '') + (!duration ? ' reduced' : '')}
     style={{

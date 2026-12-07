@@ -1,0 +1,82 @@
+/* Центр обучения — минимальные дополнения к существующим токенам интерфейса. */
+
+.training-sections { margin-bottom: 16px; }
+
+.training-body { min-width: 0; }
+
+.today-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.plan-segments { gap: 6px; }
+.plan-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-soft);
+}
+.plan-row .tag { flex: none; }
+.plan-row small { display: block; margin-top: 2px; }
+
+/* Карта навыков */
+.skill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.skill-card { gap: 7px; }
+.skill-card.empty-skill { opacity: .72; }
+.skill-meter {
+  height: 7px;
+  border-radius: 5px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.skill-meter i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--accent));
+  border-radius: 4px;
+}
+.confidence-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  background: var(--dim);
+}
+.confidence-dot.high { background: var(--cyan); }
+.confidence-dot.medium { background: #edc665; }
+.confidence-dot.low { background: #ff94a2; }
+.confidence-dot.none { background: var(--dim); }
+
+/* Ошибки */
+.error-breakdown { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.error-list { display: flex; flex-direction: column; gap: 8px; }
+.error-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.error-row .stack { flex: 1 1 auto; min-width: 0; }
+.error-row .row.wrap { flex: none; align-items: flex-start; }
+
+/* Практика */
+.practice-workspace { min-height: 0; }
+.practice-console { gap: 9px; }
+
+@media (max-width: 900px) {
+  .today-grid { grid-template-columns: minmax(0, 1fr); }
+  .error-row { flex-direction: column; }
+}
