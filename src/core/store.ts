@@ -4,9 +4,10 @@ import type { Calibration, OpponentProfile, Tournament, TournamentGame } from '.
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { defaultConfig, pause } from './game'
 import { lookDefaults } from '../ui/appearance'
+import { repairAppearance } from './themes'
 import { START } from './chess'
 import { addTab, closeTab, emptyDesk, forkGame } from './workbench'
-import type { AnalysisDocument, Attempt, BookVisit, Desk, DeskTab, EndgameResult, EngineEntry, EngineFailure, Game, Guide, MoveReview, Opening, OpeningProgress, OpponentPreset, Position, Review, Route, Settings } from './types'
+import type { AnalysisDocument, Attempt, BookVisit, CustomTheme, Desk, DeskTab, EndgameResult, EngineEntry, EngineFailure, Game, Guide, MoveReview, Opening, OpeningProgress, OpponentPreset, Position, Review, Route, Settings } from './types'
 import type { CustomPersonality } from './personalities'
 import engineBaseline from './engine-baseline.json'
 import personalityBaseline from './personality-baseline.json'
@@ -22,6 +23,7 @@ export const defaults: Settings = {
   boardScale: 100, panel: 332, notation: true, last: true, legal: true, sounds: true, volume: 35,
   animation: 160, drag: true, sidebar: true, language: 'ru', syzygy: '', guide: guideDefaults,
   keys: { fullscreen: 'F11', flip: 'f', pause: ' ' }, game: defaultConfig, pieces: 'classic', showPanel: true,
+  customBoard: '', customPieces: '',
   look: lookDefaults,
   backgroundGames: false, concealThemes: false, pinnedPanels: true,
   limits: { threads: 10, memory: 768, parallel: 3, idleSeconds: 90 },
@@ -37,13 +39,14 @@ interface Collections {
   opponents: OpponentProfile; calibrations: Calibration; tournaments: Tournament; tournamentGames: TournamentGame
   engineFailures: EngineFailure; personalities: CustomPersonality
   exercises: Exercise; srs: ReviewCard; studyPlans: StudyPlan; puzzleSets: PuzzleSet
+  themes: CustomTheme
 }
 type Collection = keyof Collections
 type Records = { [K in Collection]: Collections[K][] }
 const empty: Records = { games: [], settings: [defaults], attempts: [], openings: [], customOpenings: [], positions: [], reviews: [], endgames: [], desks: [emptyDesk],
   engineEntries: [], opponentPresets: [], bookVisits: [], coachChats: [], opponents: [], calibrations: [], tournaments: [], tournamentGames: [],
   engineFailures: [], personalities: [],
-  exercises: [], srs: [], studyPlans: [], puzzleSets: [] }
+  exercises: [], srs: [], studyPlans: [], puzzleSets: [], themes: [] }
 const browserKey = 'chess-lab-workspace'
 let writes: Promise<unknown> = Promise.resolve()
 
@@ -235,6 +238,8 @@ export async function loadWorkspace() {
       limits: { ...defaults.limits, ...saved?.limits }, llm: { ...defaults.llm, ...saved?.llm, model: saved?.llm?.model || defaults.llm.model },
     }] })
     const state = useLab.getState()
+    const repair = repairAppearance(state.settings[0], state.themes)
+    if (Object.keys(repair).length) useLab.getState().patchSettings(repair)
     const desk = state.desks[0]
     const exists = (tab: DeskTab) => tab.kind === 'analysis' || state.games.some(game => game.id === tab.gameId)
     const tabs = desk.tabs.filter(exists)

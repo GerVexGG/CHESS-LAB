@@ -4,10 +4,11 @@ import { open } from '@tauri-apps/plugin-dialog'
 import { FolderOpen, Monitor, Palette, Search, SlidersHorizontal, Volume2 } from 'lucide-react'
 import { defaults, useLab } from '../core/store'
 import { guideLabels } from './GamePage'
-import { Field, NumberField, PageHeader, Piece, Toggle, en } from '../ui/common'
+import { Field, NumberField, PageHeader, Toggle, en } from '../ui/common'
 import type { Guide, Settings } from '../core/types'
-import { boardThemes, pieceSets, soundEvents, themes, type Appearance, type SoundEvent } from '../ui/appearance'
+import { soundEvents, themes, type Appearance, type SoundEvent } from '../ui/appearance'
 import { sound } from '../ui/sound'
+import { BoardAppearance } from './BoardAppearance'
 
 const categories = [
   ['appearance', Palette, 'Оформление', 'Appearance', 'язык фон тема цвета accent эффекты прозрачность размытие масштаб анимация свечение ivory emerald custom'],
@@ -30,7 +31,6 @@ export function SettingsPage() {
   const look = settings.look
   const updateLook = <K extends keyof Appearance>(key: K, value: Appearance[K]) => patch({ look: { ...look, [key]: value } })
   const theme = settings.theme === 'dark' ? 'Midnight' : settings.theme === 'graphite' ? 'Obsidian' : settings.theme
-  const boardTheme = boardThemes.find(([, light, dark]) => light === settings.light && dark === settings.dark)?.[0] ?? 'Custom'
   const trimmed = query.trim().toLowerCase()
   const matches = categories.filter(([, , ru, english, terms]) => (ru + ' ' + english + ' ' + terms).toLowerCase().includes(trimmed))
   const visible = (id: string) => trimmed ? matches.some(row => row[0] === id) : id === category
@@ -80,16 +80,7 @@ export function SettingsPage() {
         <Toggle label="Компактный интерфейс" value={look.compact} onChange={v => updateLook('compact', v)} />
       </section>
       <section hidden={!visible('board')} className="panel stack"><h2><Monitor size={18} /> {t('Доска и фигуры', 'Board and pieces')}</h2>
-        <div className="theme-picker board-themes">{[...boardThemes, ['Custom', settings.light, settings.dark] as const].map(([id, light, dark]) =>
-          <button key={id} aria-pressed={id === boardTheme} onClick={() => {
-            if (id !== 'Custom') patch({ light, dark })
-            else document.querySelector<HTMLInputElement>('[data-board-custom]')?.focus()
-          }}><span className={'board-swatch texture-' + id.toLowerCase()} style={{ '--sw-light': light, '--sw-dark': dark } as React.CSSProperties} /><strong>{id}</strong></button>)}</div>
-        <div className="form-grid"><Field label={t('Светлые клетки', 'Light squares')}><input type="color" value={settings.light} onChange={e => update('light', e.target.value)} /></Field>
-          <Field label={t('Тёмные клетки', 'Dark squares')}><input data-board-custom type="color" value={settings.dark} onChange={e => update('dark', e.target.value)} /></Field></div>
-        <div className="theme-picker piece-themes">{[...pieceSets, 'symbols' as const].map(id =>
-          <button key={id} aria-pressed={settings.pieces === id} onClick={() => update('pieces', id)}>
-            <span className="pieces-preview"><Piece code="wN" set={id} /><Piece code="bQ" set={id} /></span><strong>{id === 'symbols' ? 'Символы' : id}</strong></button>)}</div>
+        <BoardAppearance />
         <NumberField label={t('Размер доски, %', 'Board size, %')} value={settings.boardScale} min={60} max={125} onChange={v => update('boardScale', v)} />
         <NumberField label={t('Ширина панели, px', 'Panel width, px')} value={settings.panel} min={260} max={440} onChange={v => update('panel', v)} />
         <NumberField label={t('Анимация, мс', 'Animation, ms')} value={settings.animation} min={0} max={700} onChange={v => update('animation', v)} />

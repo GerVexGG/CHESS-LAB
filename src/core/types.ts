@@ -79,9 +79,18 @@ export type Settings = {
   id: 'default'; name: string; avatar: string; accent: string; theme: 'dark' | 'graphite' | typeof themes[number]; light: string; dark: string;
   boardScale: number; panel: number; notation: boolean; last: boolean; legal: boolean; sounds: boolean; volume: number;
   animation: number; drag: boolean; sidebar: boolean; language: 'ru' | 'en'; syzygy: string; guide: Guide;
-  keys: { fullscreen: string; flip: string; pause: string }; game: GameConfig; pieces: typeof pieceSets[number] | 'symbols'; showPanel: boolean; look: Appearance
+  keys: { fullscreen: string; flip: string; pause: string }; game: GameConfig; pieces: typeof pieceSets[number] | 'symbols' | 'custom'; showPanel: boolean; look: Appearance
+  customBoard: string; customPieces: string;
   backgroundGames: boolean; concealThemes: boolean; pinnedPanels: boolean;
   limits: ResourceLimits; llm: LlmSettings;
+}
+
+export type CustomTheme = {
+  id: string; name: string; kind: 'board' | 'pieces' | 'full'; createdAt: number;
+  board?: { full?: string; light?: string; dark?: string };
+  pieces?: Record<string, string>;
+  preview?: string;
+  author?: string; version?: string;
 }
 export type Puzzle = { id: string; fen: string; moves: string[]; rating: number; themes: string[] }
 export type Attempt = { id: string; puzzleId: string; at: number; success: boolean; hinted: boolean; seconds: number; rating: number; themes: string[] }

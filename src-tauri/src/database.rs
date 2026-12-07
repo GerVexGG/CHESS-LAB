@@ -27,6 +27,7 @@ const COLLECTIONS: &[&str] = &[
     "srs",
     "studyPlans",
     "puzzleSets",
+    "themes",
 ];
 
 pub struct Database(Mutex<Connection>);
@@ -122,6 +123,29 @@ pub fn delete_record(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_themes_survive_reopen() {
+        let folder = std::env::temp_dir().join(format!("chesslab-theme-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("test.db");
+        let theme = serde_json::json!({"id":"theme-1","name":"Custom","board":{"light":"data:image/png;base64,AA=="}});
+        let settings = serde_json::json!({"id":"default","customBoard":"theme-1","customPieces":"theme-1"});
+        {
+            let db = Database::open(&path).unwrap();
+            db.put("themes", "theme-1", &theme).unwrap();
+            db.put("settings", "default", &settings).unwrap();
+        }
+        {
+            let db = Database::open(&path).unwrap();
+            let records = db.read().unwrap();
+            assert_eq!(records["themes"], [theme]);
+            assert_eq!(records["settings"][0]["customBoard"], "theme-1");
+            assert_eq!(records["settings"][0]["customPieces"], "theme-1");
+        }
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(folder).unwrap();
+    }
 
     #[test]
     fn migrations_and_saved_game_survive_reopen() {

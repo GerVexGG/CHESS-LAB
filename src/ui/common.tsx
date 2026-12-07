@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { ArrowDownUp, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { square } from '../core/chess'
 import { analyse, copyText, useLab } from '../core/store'
-import { boardThemes } from './appearance'
+import { boardThemes, pieceSets } from './appearance'
 import { loadOpenings, loadPuzzles } from '../core/study'
 import type { Opening, Puzzle } from '../core/types'
 
@@ -88,11 +88,21 @@ const pieceSymbols: Record<string, string> = {
   bP: '♟', bN: '♞', bB: '♝', bR: '♜', bQ: '♛', bK: '♚',
 }
 
-export function Piece({ code, set }: { code: string; set?: import('../core/types').Settings['pieces'] }) {
-  const saved = useLab(state => state.settings[0].pieces)
-  const theme = set ?? saved
-  return theme === 'symbols' ? <span className={'piece-symbol ' + code[0]}>{pieceSymbols[code]}</span>
-    : <img className="piece-img" src={'/pieces/' + theme + '/' + code + '.svg'} alt="" draggable={false} />
+export function Piece({ code, set }: { code: string; set?: string }) {
+  const saved = useLab(state => state.settings[0])
+  const themes = useLab(state => state.themes)
+  const theme = set ?? saved.pieces
+  if (theme === 'symbols') return <span className={'piece-symbol ' + code[0]}>{pieceSymbols[code]}</span>
+  if (theme !== 'custom' && !pieceSets.includes(theme as typeof pieceSets[number])) {
+    // Произвольный id — пользовательский набор фигур.
+    const src = themes.find(row => row.id === theme)?.pieces?.[code]
+    return src ? <img className="piece-img" src={src} alt="" draggable={false} /> : <span className={'piece-symbol ' + code[0]}>{pieceSymbols[code]}</span>
+  }
+  if (theme === 'custom') {
+    const src = themes.find(row => row.id === saved.customPieces)?.pieces?.[code]
+    return src ? <img className="piece-img" src={src} alt="" draggable={false} /> : <span className={'piece-symbol ' + code[0]}>{pieceSymbols[code]}</span>
+  }
+  return <img className="piece-img" src={'/pieces/' + theme + '/' + code + '.svg'} alt="" draggable={false} />
 }
 
 const pieces: PieceRenderObject = Object.fromEntries(Object.keys(pieceSymbols).map(code => [code, () => <Piece code={code} />]))
@@ -106,6 +116,7 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
   const [selected, select] = useState('')
   const [promotion, setPromotion] = useState<{ from: string; to: string; side: Color }>()
   const config = useLab(state => state.settings[0])
+  const customBoard = useLab(state => state.themes.find(theme => theme.id === state.settings[0].customBoard))
   const id = useId()
   const [marks, setMarks] = useState<{ fen?: string; squares: Record<string, string> }>({ squares: {} })
   const [context, setContext] = useState<{ x: number; y: number; at: string }>()
@@ -127,6 +138,15 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
     }
   }, [flip, motion, mini])
   const board = useMemo(() => fen ? new Chess(fen) : null, [fen])
+  const customFull = customBoard?.board?.full
+  const customLight = customBoard?.board?.light
+  const customDark = customBoard?.board?.dark
+  const darkSquareStyle: CSSProperties = customDark
+    ? { backgroundColor: 'transparent', backgroundImage: 'url("' + customDark + '")', backgroundSize: '100% 100%' }
+    : customFull ? { backgroundColor: 'transparent' } : { backgroundColor: config.dark }
+  const lightSquareStyle: CSSProperties = customLight
+    ? { backgroundColor: 'transparent', backgroundImage: 'url("' + customLight + '")', backgroundSize: '100% 100%' }
+    : customFull ? { backgroundColor: 'transparent' } : { backgroundColor: config.light }
   const selectedHere = selected && selected.split(':')[0] === fen ? selected.split(':')[1] : ''
   const legal = board && selectedHere ? board.moves({ square: square(selectedHere), verbose: true }) : []
   const squareStyles: Record<string, CSSProperties> = { ...marked }
@@ -155,7 +175,7 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
   }
   return <div className={'board-shell' + (mini ? ' mini-board' : '')} aria-label={title} style={{ '--board-scale': config.boardScale / 100 } as CSSProperties}>
     <div ref={surface} className={'board-surface ' + (config.pieces === 'symbols' ? 'board-symbols' : '')}
-      data-board-theme={boardThemes.find(([, light, dark]) => light === config.light && dark === config.dark)?.[0] ?? 'Custom'}
+      data-board-theme={customBoard ? 'Custom' : boardThemes.find(([, light, dark]) => light === config.light && dark === config.dark)?.[0] ?? 'Custom'}
       onContextMenuCapture={event => {
         const at = (event.target as HTMLElement).closest<HTMLElement>('[data-square]')?.dataset.square
         if (!at || mini || onRightClick || !event.altKey) return
@@ -169,9 +189,14 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
         const code = event.dataTransfer.getData('application/x-chesslab-piece')
         if (at && /^[wb][KQRBNP]$/.test(code)) { event.preventDefault(); placePiece(at, code) }
       }}>
+      {customFull && <div className="board-custom-bg" aria-hidden="true" style={{
+        backgroundImage: 'url("' + customFull + '")', backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat',
+        transform: flip ? 'scaleX(-1)' : undefined,
+      }} />}
+      <div className="board-custom-board">
       <Chessboard options={{
         id, position: position ?? fen, boardOrientation: flip ? 'black' : 'white', pieces,
-        darkSquareStyle: { backgroundColor: config.dark }, lightSquareStyle: { backgroundColor: config.light },
+        darkSquareStyle, lightSquareStyle,
         darkSquareNotationStyle: { color: config.light }, lightSquareNotationStyle: { color: config.dark },
         alphaNotationStyle: { fontFamily: 'IBM Plex Mono', fontSize: '11px', fontWeight: 600 },
         numericNotationStyle: { fontFamily: 'IBM Plex Mono', fontSize: '11px', fontWeight: 600 },
@@ -197,6 +222,7 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
         onPieceDrop: ({ sourceSquare, targetSquare }) => rawDrop ? rawDrop(sourceSquare, targetSquare)
           : Boolean(targetSquare && move(sourceSquare, targetSquare)),
       }} />
+      </div>
       {capture && last && <span key={fen} className="capture-flash" aria-hidden="true" style={{
         left: ((flip ? 7 - 'abcdefgh'.indexOf(last[2]) : 'abcdefgh'.indexOf(last[2])) * 12.5) + '%',
         top: ((flip ? Number(last[3]) - 1 : 8 - Number(last[3])) * 12.5) + '%',
@@ -217,7 +243,7 @@ export function Board({ fen, position, flip, last, arrows, marked, playMove, can
         <button onClick={() => {
           const current = boardThemes.findIndex(([, light, dark]) => light === config.light && dark === config.dark)
           const [, light, dark] = boardThemes[(current + 1) % boardThemes.length]
-          useLab.getState().patchSettings({ light, dark })
+          useLab.getState().patchSettings({ light, dark, customBoard: '' })
           setContext(undefined)
         }}>Следующая тема доски</button>
       </div>
@@ -242,10 +268,19 @@ export function EvaluationRail({ value, label, flip, visible = true }: { value?:
 
 export function PositionThumbnail({ fen }: { fen: string }) {
   const cells = useMemo(() => new Chess(fen).board().flat(), [fen])
-  const { light, dark } = useLab(state => state.settings[0])
-  return <div className="position-thumbnail" aria-hidden="true">{cells.map((piece, i) =>
-    <span key={i} style={{ background: (i + Math.floor(i / 8)) % 2 ? dark : light }}>
-      {piece && <Piece code={piece.color + piece.type.toUpperCase()} />}</span>)}</div>
+  const { light, dark, customBoard } = useLab(state => state.settings[0])
+  const theme = useLab(state => state.themes.find(row => row.id === customBoard))
+  const full = theme?.board?.full
+  const lightTex = theme?.board?.light
+  const darkTex = theme?.board?.dark
+  return <div className="position-thumbnail" aria-hidden="true" style={full ? { backgroundImage: 'url("' + full + '")', backgroundSize: 'cover' } : undefined}>{cells.map((piece, i) => {
+    const darkCell = (i + Math.floor(i / 8)) % 2 === 1
+    const texture = darkCell ? darkTex : lightTex
+    const style: CSSProperties = full ? { background: 'transparent' }
+      : texture ? { backgroundImage: 'url("' + texture + '")', backgroundSize: '100% 100%' }
+      : { background: darkCell ? dark : light }
+    return <span key={i} style={style}>{piece && <Piece code={piece.color + piece.type.toUpperCase()} />}</span>
+  })}</div>
 }
 
 export function AnimatedNumber({ value }: { value: number }) {
