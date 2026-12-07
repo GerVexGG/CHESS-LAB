@@ -7,15 +7,20 @@ import { getEngine, useLab } from './store'
 import { engineFor } from './workbench'
 import { chooseBookMove, getOpeningBook, positionKey, weightedChoice } from './opening-book'
 
-export type Channel = 'game' | 'analysis' | 'coach' | 'compare-left' | 'compare-right' | 'diagnostic' | 'full-analysis' | `game:${string}`
+export type Channel = 'game' | 'analysis' | 'coach' | 'coach-tool' | 'compare-left' | 'compare-right' | 'diagnostic' | 'full-analysis' | `game:${string}`
 type Request = {
   engine: EngineId; fen: string; moves: string[]; depth: number; timeMs: number; multiPv: number;
   threads: number; hash: number; elo?: number; skill?: number; roots?: string[]; syzygy?: string;
   entry?: EngineEntry; priority?: number; limits?: ResourceLimits;
   ollamaAddress?: string;
+  idleSeconds?: number; oneShot?: boolean;
 }
 const cache = new Map<string, EngineResult>()
 const jobs = new Map<Channel, string>()
+export function engineCacheBytes() {
+  return new TextEncoder().encode(JSON.stringify([...cache])).byteLength - 2
+}
+export function clearEngineCache() { cache.clear() }
 
 export interface EngineAdapter {
   search(channel: Channel, request: Pick<Request, 'fen'> & Partial<Request>, cached?: boolean): Promise<EngineResult>
@@ -42,8 +47,10 @@ export async function engineSearch(channel: Channel, partial: Pick<Request, 'fen
   if (request.entry?.threadLimit) request.threads = Math.min(request.threads, request.entry.threadLimit)
   if (request.entry?.hashLimit) request.hash = Math.min(request.hash, request.entry.hashLimit)
   request.limits ??= useLab.getState().settings[0].limits
+  request.idleSeconds ??= request.limits.idleSeconds
+  request.oneShot ??= request.entry?.oneShot
   if (request.entry?.adapter === 'leela') request.ollamaAddress = useLab.getState().settings[0].llm.url
-  request.priority ??= channel === 'diagnostic' || channel === 'coach' ? 1 : channel === 'full-analysis' ? 3 : channel.startsWith('game') ? 0 : 2
+  request.priority ??= channel === 'diagnostic' || channel === 'coach' || channel === 'coach-tool' ? 1 : channel === 'full-analysis' ? 3 : channel.startsWith('game') ? 0 : 2
   if (request.entry?.disabled || request.entry?.removed) throw new Error('Движок отключён в библиотеке.')
   const key = JSON.stringify(request)
   const result = cached ? cache.get(key) : undefined

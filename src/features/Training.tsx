@@ -11,6 +11,7 @@ import { sound } from '../ui/sound'
 import { Board, BoardNav, Dialog, Empty, Field, IconButton, PageHeader, Toggle, useCorpus, useFlip } from '../ui/common'
 import { moveReasons } from '../core/position-report'
 import { SplitGrip } from '../ui/SplitGrip'
+import { CoachButton } from './AiCoach'
 
 export function TacticsPage({ playFrom }: { playFrom: (fen: string) => void }) {
   const { data, error } = useCorpus('puzzles')
@@ -136,6 +137,9 @@ function PuzzleBoard({ puzzle, timer, count, rating, series, next, restart, onWi
     <SplitGrip />
     <div className="panel stack tactics-console">
       <div className="row between"><h2>Упражнение</h2><span className="tag green">{puzzle.rating}</span></div>
+      <CoachButton context={{ scope: 'puzzle:' + puzzle.id, label: 'Тактика · ' + puzzle.id, start: puzzle.fen, moves: puzzle.moves.slice(0, cursor),
+        training: { label: 'Тактическое упражнение', hidden: status === 'active', solution: status === 'active' ? undefined : puzzle.moves.slice(cursor) } }}
+        text={status === 'active' ? 'Подсказка ИИ-тренера' : 'Обсудить решение с ИИ'} />
       {(!conceal || status !== 'active') && <div className="row wrap">{puzzle.themes.filter(theme => themes[theme]).slice(0, 6).map(theme => <span className="tag" key={theme}>{themes[theme]}</span>)}</div>}
       <div className="metrics-row streak-metrics"><div><strong>{rating ?? '—'}</strong><small>Рейтинг задач</small></div><div><strong>{series}</strong><small>Серия решений</small></div></div>
       {status === 'solved' && <div className="positive row exercise-feedback exercise-success"><Check size={18} /> Задача решена</div>}
@@ -228,6 +232,8 @@ function Endgame({ lesson, playFrom }: { lesson: typeof endgameLessons[number]; 
       <BoardNav current={cursor ?? moves.length} last={moves.length} navigate={at => setCursor(at === moves.length ? undefined : at)} flip={turn} /></div>
     <SplitGrip />
     <div className="panel stack"><div className="section-icon"><Flag size={18} /></div><h2>{lesson.name}</h2><p className="muted">{lesson.goal}</p>
+      <CoachButton context={{ scope: 'endgame:' + lesson.id, label: lesson.name, start: lesson.fen, moves, ply: cursor,
+        training: { label: lesson.goal, hidden: !ended } }} text="ИИ-тренер эндшпиля" />
       <p className="row small"><Timer size={15} /> До {lesson.turns} ходов</p>
       <span className="tag">{syzygy ? 'Настроен путь к Syzygy' : 'Оценка движком · Syzygy не подключены'}</span>
       <div className="game-state"><strong>{ended || (opponent ? 'Ход Stockfish' : 'Ваш ход')}</strong></div>

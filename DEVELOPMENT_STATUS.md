@@ -1,5 +1,12 @@
 # Состояние разработки CHESS LAB
 
+## 1.4.0-dev
+
+- Рабочая ветка `chess-lab-1.4`, контрольный коммит 1.3 `44c14f0`. Запуск разработки через `npm run desktop`.
+- [Факты, Smart Coach, AI Coach и проверка Qwen3](docs/AI_COACH_REPORT.md).
+- [Библиотека, нативный бенчмарк и аудит места](docs/ENGINE_LIBRARY_REPORT.md).
+- [Разбор архитектуры Lucas Chess R](docs/LUCAS_CHESS_RESEARCH.md).
+
 ## 1.3.0-dev
 
 - Контрольный коммит `3bb83c2`, рабочая ветка `chess-lab-1.3`.

@@ -5,6 +5,7 @@ import { displayScore, engineSearch, stopEngine } from '../core/engine'
 import { useLab } from '../core/store'
 import type { EngineResult, Game } from '../core/types'
 import { Board, BoardNav, Empty, Field, PageHeader, Toggle, useFlip } from '../ui/common'
+import { CoachButton, gameContext } from './AiCoach'
 
 const label = (game: Game) => game.title || game.headers?.Event || (game.config.engine === 'maia' ? 'Maia' : 'Stockfish') + ' · ' + new Date(game.created).toLocaleString('ru')
 const outcome = (game: Game) => !game.outcome ? 'Партия идёт' : (game.outcome.winner === 'w' ? '1–0' : game.outcome.winner === 'b' ? '0–1' : '½–½') + ' · ' + game.outcome.reason
@@ -29,6 +30,8 @@ export function ComparePage({ playFrom }: { playFrom: (fen: string) => void }) {
   return <><PageHeader title="Сравнение партий" subtitle="Две позиции, независимая оценка Stockfish и общий ход при синхронизации">
     <Toggle label="Синхронные ходы" value={linked} onChange={value => { setLinked(value); if (value) setIndexes([indexes[0], indexes[0]]) }} />
     <Toggle label="Оценка" value={evaluate} onChange={setEvaluate} />
+    {l && r && <CoachButton context={{ ...gameContext(l, indexes[0]), scope: 'compare:' + l.id + ':' + r.id, label: 'Сравнение партий',
+      other: { label: 'Правая доска', start: r.fen, moves: r.plies.slice(0, indexes[1]).map(row => row.uci) } }} text="Объяснить различия" />}
   </PageHeader>
     {games.length < 2 && <Empty>Сыграйте вторую партию, импортируйте PGN или создайте ветку в игровом окне.</Empty>}
     <div className="compare-layout">{([l, r] as const).map((game, i) => {

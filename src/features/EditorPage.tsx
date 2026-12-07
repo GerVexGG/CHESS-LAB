@@ -5,6 +5,7 @@ import { START, validatePosition } from '../core/chess'
 import { analyse, copyText, exportFile, useLab } from '../core/store'
 import { Board, Empty, Field, IconButton, PageHeader, Piece, Toggle, useFlip, useHotkey } from '../ui/common'
 import { SplitGrip } from '../ui/SplitGrip'
+import { CoachButton } from './AiCoach'
 
 const files = 'abcdefgh'
 function unpack(fen: string): PositionDataType {
@@ -126,6 +127,7 @@ export function EditorPage({ playFrom }: { playFrom: (fen: string) => void }) {
           <button role="tab" aria-selected={tab === 'saved'} onClick={() => setTab('saved')}>Сохранённые</button>
         </div>
         {tab === 'position' ? <>
+          {!check && <CoachButton context={{ scope: 'editor', label: 'Позиция редактора', start: fen, moves: [] }} text="Обсудить позицию" />}
           <div className="row wrap"><button className="primary" disabled={Boolean(check)} onClick={() => playFrom(fen)}><Play size={15} /> Играть</button>
             <button className="secondary" disabled={Boolean(check)} onClick={() => analyse(fen)}><Activity size={15} /> Анализировать</button></div>
           <div className="row editor-save"><Field label="Имя позиции"><input value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Моя позиция" /></Field>

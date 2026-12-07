@@ -9,6 +9,7 @@ import { average, gameStats, identifyOpening, openingIndex, openingName, seriesR
 import type { Game, MoveReview } from '../core/types'
 import { Board, BoardNav, Dialog, Empty, Field, IconButton, PageHeader, useCorpus, useFlip } from '../ui/common'
 import { forkGame } from '../core/workbench'
+import { CoachButton, gameContext } from './AiCoach'
 
 function outcome(game: Game) {
   if (!game.outcome) return 'Не завершена'
@@ -121,6 +122,7 @@ export function HistoryPage() {
       <BoardNav current={at} last={line.length} navigate={setCursor} flip={turn} />
       <div className="row wrap">
         <button className="primary" onClick={() => analyse(record.fen, line, at, record.id)}><Activity size={16} /> Анализ</button>
+        <CoachButton context={gameContext(record, at)} text="Разбор с ИИ" prompt="Разбери партию: итог и ключевые моменты." />
         <button className="secondary" disabled={preview.isGameOver()} onClick={() => runGame(!record.imported && !record.outcome && at === line.length ?
           record : forkGame(record, at, 'Продолжение · ' + gameName(record)))}>Продолжить из позиции</button>
         {relative && <button className="secondary" onClick={() => { useLab.setState({ comparison: [relative.id, record.id] }); go('compare') }}><GitCompare size={16} /> Сравнить ветки</button>}
@@ -239,7 +241,8 @@ const phaseLabels = { opening: 'Дебют', middle: 'Миттельшпиль',
 
 export function CoachPage() {
   const { games, reviews, attempts, go } = useLab()
-  const [exercise, setExercise] = useState<MoveReview>()
+  const [exercise, setExercise] = useState<MoveReview | undefined>(() => useLab.getState().coachExercise)
+  useEffect(() => { useLab.setState({ coachExercise: undefined }) }, [])
   const [reply, setReply] = useState('')
   const [flip, turn] = useFlip()
   const prepared = reviews.flatMap(review => {

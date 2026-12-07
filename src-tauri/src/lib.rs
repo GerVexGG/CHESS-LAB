@@ -1,6 +1,7 @@
 mod database;
 mod engine;
 mod llm;
+mod resources;
 mod uci;
 
 use tauri::Manager;
@@ -42,6 +43,7 @@ pub fn run() {
                 app.path().resource_dir()?.join("resources")
             };
             app.manage(engine::Engines::new(resources.join("engines")));
+            app.manage(resources::Resources::new(local, resources));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -56,7 +58,12 @@ pub fn run() {
             engine::engine_diagnostics,
             engine::stop_engine_tasks,
             engine::show_engine_folder,
+            resources::engine_catalog,
+            resources::engine_install,
+            resources::resource_storage,
             llm::ollama_models,
+            llm::ollama_running,
+            llm::ollama_chat,
             llm::ollama_test,
             llm::ollama_cancel,
             llm::ollama_cancel_active,

@@ -7,6 +7,7 @@ import { displayScore, engineSearch, stopEngine } from '../core/engine'
 import { parsePgn } from '../core/pgn'
 import { getOpeningBook, type OpeningBook } from '../core/opening-book'
 import { defaultConfig } from '../core/game'
+import { CoachButton } from './AiCoach'
 import { inspectPosition } from '../core/position-report'
 import { analyse, exportFile, useLab } from '../core/store'
 import type { EngineLine, Game, Opening, OpeningProgress } from '../core/types'
@@ -299,6 +300,8 @@ function OpeningRoom({ opening, all, progress, side, setSide, russian, local, ch
     </div>
     <SplitGrip />
     <section className="panel stack">
+      <CoachButton context={{ scope: 'opening:' + opening.id, label: openingName(opening), openingId: opening.id, start: START, moves }}
+        text="ИИ-консультант по дебюту" />
       <div className="segmented">{[['study', 'Линия'], ['ideas', 'Идеи'], ['stats', 'Статистика'], ['book', 'Книга']].map(([key, label]) =>
         <button key={key} className={panel === key ? 'selected' : ''} onClick={() => showPanel(key)}>{label}</button>)}</div>
       {panel === 'ideas' && <div className="stack">

@@ -1,5 +1,6 @@
 use crate::engine::Engines;
 use reqwest::{redirect::Policy, Client, Url};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     sync::{
@@ -8,7 +9,7 @@ use std::{
     },
     time::Duration,
 };
-use tauri::State;
+use tauri::{ipc::Channel, State};
 use tokio::task::AbortHandle;
 
 #[derive(Default)]
@@ -75,9 +76,145 @@ pub async fn gpu_busy(address: &str) -> bool {
         .unwrap_or(false)
 }
 
+async fn preserve_loaded_model(address: &str, model: &str) -> bool {
+    get(address, "/api/ps", 500)
+        .await
+        .ok()
+        .is_some_and(|status| {
+            status["models"].as_array().is_some_and(|models| {
+                models.iter().any(|row| {
+                    row["name"].as_str().is_some_and(|name| {
+                        name == model || name.strip_suffix(":latest") == Some(model)
+                    })
+                })
+            })
+        })
+}
+
 #[tauri::command]
 pub async fn ollama_models(address: String) -> Result<Value, String> {
     get(&address, "/api/tags", 3000).await
+}
+
+#[tauri::command]
+pub async fn ollama_running(address: String) -> Result<Value, String> {
+    get(&address, "/api/ps", 1500).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chat {
+    address: String,
+    model: String,
+    token: String,
+    timeout: u64,
+    keep_alive: u64,
+    context: u32,
+    tokens: u32,
+    temperature: f32,
+    thinking: bool,
+    economy: bool,
+    messages: Vec<Value>,
+    format: Option<Value>,
+    tools: Option<Vec<Value>>,
+}
+
+#[tauri::command]
+pub async fn ollama_chat(
+    state: State<'_, Runtime>,
+    engines: State<'_, Engines>,
+    request: Chat,
+    output: Channel<Value>,
+) -> Result<Value, String> {
+    if request.model.trim().is_empty()
+        || request.model.len() > 150
+        || request.messages.len() > 16
+        || request.messages.iter().any(|msg| {
+            !matches!(
+                msg["role"].as_str(),
+                Some("system" | "user" | "assistant" | "tool")
+            )
+        })
+        || serde_json::to_vec(&request.messages)
+            .map_err(|e| e.to_string())?
+            .len()
+            > 54_000
+        || request.tools.as_ref().is_some_and(|tools| tools.len() > 14)
+    {
+        return Err("Запрос превышает предел контекста тренера.".into());
+    }
+    let target = endpoint(&request.address, "/api/chat")?;
+    let connection = client(request.timeout)?;
+    let token = request.token.clone();
+    let worker = {
+        let mut active = state.0.lock().map_err(|e| e.to_string())?;
+        if active.is_some() {
+            return Err("Другой запрос Ollama ещё выполняется.".into());
+        }
+        let lease = if request.economy {
+            None
+        } else {
+            Some(GpuLease(engines.reserve_llm_gpu().ok_or(
+                "GPU занят Leela. Дождитесь завершения расчёта или включите экономию ресурсов.",
+            )?))
+        };
+        let worker = tokio::spawn(async move {
+            let mut parameters = json!({
+                "num_ctx": request.context.clamp(1024, 8192),
+                "num_predict": request.tokens.clamp(32, 1600),
+                "temperature": request.temperature.clamp(0.0, 1.0),
+            });
+            if request.economy {
+                parameters["num_gpu"] = json!(0);
+            }
+            let mut body = json!({ "model": request.model, "messages": request.messages, "stream": true,
+                "options": parameters, "think": request.thinking });
+            if !preserve_loaded_model(&request.address, &request.model).await {
+                body["keep_alive"] = json!(request.keep_alive.min(900));
+            }
+            if let Some(schema) = request.format {
+                body["format"] = schema;
+            }
+            if let Some(tools) = request.tools {
+                body["tools"] = json!(tools);
+            }
+            let mut stream = connection
+                .post(target)
+                .json(&body)
+                .send()
+                .await
+                .and_then(|res| res.error_for_status())
+                .map_err(|e| format!("Локальный Ollama: {e}"))?;
+            let mut pending = Vec::new();
+            let mut final_message = None;
+            while let Some(chunk) = stream.chunk().await.map_err(|e| e.to_string())? {
+                pending.extend_from_slice(&chunk);
+                if pending.len() > 2_000_000 {
+                    return Err("Поток Ollama превышает допустимый размер.".into());
+                }
+                while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
+                    let line = pending.drain(..=end).collect::<Vec<_>>();
+                    if line.iter().all(u8::is_ascii_whitespace) {
+                        continue;
+                    }
+                    let item: Value = serde_json::from_slice(&line)
+                        .map_err(|_| "Некорректная строка потока Ollama.")?;
+                    if let Some(error) = item["error"].as_str() {
+                        return Err(error.to_owned());
+                    }
+                    if item["done"] == true {
+                        final_message = Some(item.clone());
+                    }
+                    output.send(item).map_err(|e| e.to_string())?;
+                }
+            }
+            drop(lease);
+            final_message.ok_or_else(|| "Ollama завершила поток без итогового сообщения.".into())
+        });
+        *active = Some((token.clone(), worker.abort_handle()));
+        worker
+    };
+    finish(&state, token, worker).await
 }
 
 #[tauri::command]
@@ -101,13 +238,29 @@ pub async fn ollama_test(
         if active.is_some() {
             return Err("Тест уже выполняется.".into());
         }
-        let lease = GpuLease(engines.reserve_gpu().ok_or("GPU занят расчётом Leela.")?);
+        let lease = GpuLease(
+            engines
+                .reserve_llm_gpu()
+                .ok_or("GPU занят расчётом Leela.")?,
+        );
         let worker = tokio::spawn(async move {
-            let result = connection.post(route).json(&json!({
+            let mut body = json!({
             "model": model, "prompt": "Reply with exactly the word ready.", "stream": false, "think": false,
-            "keep_alive": keep, "options": {"num_ctx": 4096, "num_predict": 12 }
-        })).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?
-            .json::<Value>().await.map_err(|e| e.to_string())?;
+            "options": {"num_ctx": 4096, "num_predict": 12 }
+            });
+            if !preserve_loaded_model(&address, &model).await {
+                body["keep_alive"] = json!(keep);
+            }
+            let result = connection
+                .post(route)
+                .json(&body)
+                .send()
+                .await
+                .and_then(|r| r.error_for_status())
+                .map_err(|e| e.to_string())?
+                .json::<Value>()
+                .await
+                .map_err(|e| e.to_string())?;
             drop(lease);
             Ok::<_, String>(result)
         });

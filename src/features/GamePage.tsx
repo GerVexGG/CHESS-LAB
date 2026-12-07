@@ -11,6 +11,7 @@ import type { EngineResult, Game, Guide } from '../core/types'
 import { Board, BoardNav, Dialog, EvaluationRail, Field, IconButton, NumberField, PageHeader, Piece, Toggle, useFlip, useHotkey } from '../ui/common'
 import { moveCue, sound } from '../ui/sound'
 import { GameSetup, engineName } from './GameSetup'
+import { CoachButton, gameContext } from './AiCoach'
 import { SplitGrip } from '../ui/SplitGrip'
 
 export const guideLabels: Record<keyof Guide, string> = {
@@ -249,6 +250,10 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
       </div>
       {sidePanel && <><SplitGrip /><section className="panel stack duel-panel">
         <div className="row between"><h2>Партия</h2><span className={'tag ' + (guide.enabled ? 'green' : '')}>{game.unrated ? 'Вне рейтинга' : guide.enabled ? 'Обучение' : 'Стандартная игра'}</span></div>
+        <div className="row wrap"><CoachButton context={gameContext(game, current)} text="ИИ-тренер" />
+          {game.outcome && <CoachButton context={gameContext(game, current)} text="Краткий разбор" prompt="Разбери партию: итог, три ключевых момента и следующая тренировка." register={false} />}
+          {guide.enabled && current > 0 && <CoachButton context={gameContext(game, current)} text="Последний ход" prompt="Объясни последний ход: что изменилось и почему?" register={false} />}
+        </div>
         <div className={'game-state' + (game.outcome ? ' finish-state ' + (game.outcome.winner === game.config.player ? 'victory' : game.outcome.winner ? 'defeat' : 'draw') : '')}><strong>{game.outcome ? finishText(game) : current !== last ? 'Просмотр истории' : game.paused ? 'Пауза' : game.manualTurn ? 'Ручной ход за ИИ' : canPlay ? 'Ваш ход' : 'Движок думает'}</strong>
           <small>{game.outcome?.reason ?? (game.paused ? 'Партия сохранена' : sideName(board.turn()) + ' ходят')}</small></div>
         {error && <p className="error">{error}</p>}

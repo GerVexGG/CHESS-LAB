@@ -1,0 +1,470 @@
+[
+  {
+    "id": "arasan",
+    "name": "Arasan",
+    "version": "v26.1",
+    "category": "NNUE",
+    "license": "GPL-3.0-or-later",
+    "source": "https://github.com/jdart1/arasan-chess/releases/tag/v26.1",
+    "url": "https://github.com/jdart1/arasan-chess/releases/download/v26.1/arasan26.1.zip",
+    "downloadBytes": 29832657,
+    "sha256": "57af9ca4d8a9f57662421c1b54652b246b02cce011f9e2ed26c2252813420690",
+    "installedBytes": 60418069
+  },
+  {
+    "id": "rubichess",
+    "name": "RubiChess",
+    "version": "20240817",
+    "category": "NNUE",
+    "license": "GPL-3.0",
+    "source": "https://github.com/Matthies/RubiChess/releases/tag/20240817",
+    "url": "https://github.com/Matthies/RubiChess/releases/download/20240817/RubiChess-20240817.zip",
+    "downloadBytes": 31417660,
+    "sha256": "",
+    "weights": "RubiChess-20240817/nn-bc638d5ec9-20240730.nnue",
+    "installedBytes": 44993756
+  },
+  {
+    "id": "koivisto",
+    "name": "Koivisto",
+    "version": "v9.0",
+    "category": "NNUE",
+    "license": "GPL-3.0",
+    "source": "https://github.com/Luecx/Koivisto/releases/tag/v9.0",
+    "url": "https://github.com/Luecx/Koivisto/releases/download/v9.0/Koivisto_9.0-windows-avx2-pgo.exe",
+    "downloadBytes": 15685147,
+    "sha256": "",
+    "installedBytes": 15685649
+  },
+  {
+    "id": "seer",
+    "name": "Seer",
+    "version": "v2.9.0",
+    "category": "NNUE",
+    "license": "GPL-3.0",
+    "source": "https://github.com/connormcmonigle/seer-nnue/releases/tag/v2.9.0",
+    "url": "https://github.com/connormcmonigle/seer-nnue/releases/download/v2.9.0/seer_v2.9_x64_avx2_popcnt.exe",
+    "downloadBytes": 104404480,
+    "sha256": "659a6a6b6c57e1ef19049ebed25dcff6d014b0d88a5faa78293e65b7f9990560",
+    "installedBytes": 104404981
+  },
+  {
+    "id": "weiss",
+    "name": "Weiss",
+    "version": "v2.0",
+    "category": "Lightweight",
+    "license": "GPL-3.0",
+    "source": "https://github.com/TerjeKir/weiss/releases/tag/v2.0",
+    "url": "https://github.com/TerjeKir/weiss/releases/download/v2.0/Weiss-2.0-windows-collection.zip",
+    "downloadBytes": 471176,
+    "sha256": "",
+    "installedBytes": 1351730
+  },
+  {
+    "id": "laser",
+    "name": "Laser",
+    "version": "v1.7",
+    "category": "Classic",
+    "license": "GPL-3.0",
+    "source": "https://github.com/jeffreyan11/laser-chess-engine/releases/tag/v1.7",
+    "url": "https://github.com/jeffreyan11/laser-chess-engine/releases/download/v1.7/Laser-1_7-BMI2.exe",
+    "downloadBytes": 1130496,
+    "sha256": "",
+    "installedBytes": 1130976
+  },
+  {
+    "id": "demolito",
+    "name": "Demolito",
+    "version": "20211004",
+    "category": "Lightweight",
+    "license": "GPL-3.0",
+    "source": "https://github.com/lucasart/Demolito/releases/tag/20211004",
+    "url": "https://github.com/lucasart/Demolito/releases/download/20211004/demolito_20211004_windows.tar.bz2",
+    "downloadBytes": 98457,
+    "sha256": "",
+    "installedBytes": 305386
+  },
+  {
+    "id": "zahak",
+    "name": "Zahak",
+    "version": "10.0",
+    "category": "Lightweight",
+    "license": "MIT",
+    "source": "https://github.com/amanjpro/zahak/releases/tag/10.0",
+    "url": "https://github.com/amanjpro/zahak/releases/download/10.0/zahak-windows-amd64-10.0-avx.exe",
+    "downloadBytes": 7814381,
+    "sha256": "",
+    "installedBytes": 7814873
+  },
+  {
+    "id": "igel",
+    "name": "Igel",
+    "version": "3.9.0",
+    "category": "NNUE",
+    "license": "GPL-3.0",
+    "source": "https://github.com/vshcherbyna/igel/releases/tag/3.9.0",
+    "url": "https://github.com/vshcherbyna/igel/releases/download/3.9.0/igel-x64_bmi2_avx2_3_9_0.zip",
+    "downloadBytes": 57581882,
+    "sha256": "b79e84ec763f6a2e8e1262592dcd66e78c9e404fa97442ff157440758f9367d9",
+    "installedBytes": 112653799
+  },
+  {
+    "id": "winter",
+    "name": "Winter",
+    "version": "v5.0",
+    "category": "NNUE",
+    "license": "GPL-3.0",
+    "source": "https://github.com/rosenthj/Winter/releases/tag/v5.0",
+    "url": "https://github.com/rosenthj/Winter/releases/download/v5.0/Winter_v5.0_JA_Windows.zip",
+    "downloadBytes": 14634105,
+    "sha256": "f664127fce24392180ec7e99c3b5a2c890fafebf5b797b9ef216a4fd0102dda2",
+    "installedBytes": 19055229
+  },
+  {
+    "id": "patricia",
+    "name": "Patricia",
+    "version": "5.1",
+    "category": "NNUE",
+    "license": "MIT",
+    "source": "https://github.com/Adam-Kulju/Patricia/releases/tag/5.1",
+    "url": "https://github.com/Adam-Kulju/Patricia/releases/download/5.1/patricia_v3.exe",
+    "downloadBytes": 5347840,
+    "sha256": "86390f3bd328eb6d2de6e3ad07d139f719cad5187df8d6cb52f84815244ab2fb",
+    "installedBytes": 5348302
+  },
+  {
+    "id": "halogen",
+    "name": "Halogen",
+    "version": "v16",
+    "category": "NNUE",
+    "license": "GPL-3.0",
+    "source": "https://github.com/KierenP/Halogen/releases/tag/v16",
+    "url": "https://github.com/KierenP/Halogen/releases/download/v16/Halogen-16.0.0-windows-x86_64-avx2.exe",
+    "downloadBytes": 22377462,
+    "sha256": "e780f98732d0161381406b51fc5446c237753b2615b86a88eb7c5ed2c2691d99",
+    "installedBytes": 22377969
+  },
+  {
+    "id": "smallbrain",
+    "name": "Smallbrain",
+    "version": "7.0.0",
+    "category": "NNUE",
+    "license": "GPL-3.0",
+    "source": "https://github.com/Disservin/Smallbrain/releases/tag/7.0.0",
+    "url": "https://github.com/Disservin/Smallbrain/releases/download/7.0.0/smallbrain-x86-64-avx2.exe",
+    "downloadBytes": 6302063,
+    "sha256": "",
+    "installedBytes": 6302564
+  },
+  {
+    "id": "rice",
+    "name": "Rice",
+    "version": "8.0.0",
+    "category": "NNUE",
+    "license": "GPL-3.0",
+    "source": "https://github.com/rafid-dev/rice/releases/tag/8.0.0",
+    "url": "https://github.com/rafid-dev/rice/releases/download/8.0.0/rice-8.0.0-v3.exe",
+    "downloadBytes": 15935488,
+    "sha256": "",
+    "installedBytes": 15935949
+  },
+  {
+    "id": "stormphrax",
+    "name": "Stormphrax",
+    "version": "v8.0.0",
+    "category": "NNUE",
+    "license": "GPL-3.0",
+    "source": "https://github.com/Ciekce/Stormphrax/releases/tag/v8.0.0",
+    "url": "https://github.com/Ciekce/Stormphrax/releases/download/v8.0.0/stormphrax-8.0.0-avx2-bmi2.exe",
+    "downloadBytes": 57000448,
+    "sha256": "baf96b2a32c338f0bd3daa89f2fb6e7f6d0584e11843e52101d4b83128f8523c",
+    "installedBytes": 57000959
+  },
+  {
+    "id": "caissa",
+    "name": "Caissa",
+    "version": "2.0",
+    "category": "NNUE",
+    "license": "MIT",
+    "source": "https://github.com/Witek902/Caissa/releases/tag/2.0",
+    "url": "https://github.com/Witek902/Caissa/releases/download/2.0/caissa-2.0-x64-avx2.exe",
+    "downloadBytes": 79174005,
+    "sha256": "043c0925df8c608d0d87b9e6b1c761240ddd1901ee8cba49e346686b28816b97",
+    "installedBytes": 79174475
+  },
+  {
+    "id": "ct800",
+    "name": "CT800",
+    "version": "1.46",
+    "category": "Lightweight",
+    "license": "GPL-3.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/ct800",
+    "downloadBytes": 404299,
+    "exe": "CT800_V1.46_x64.exe",
+    "files": [
+      {
+        "path": "CT800_V1.46_x64.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/ct800/CT800_V1.46_x64.exe",
+        "gitBlob": "b0fa691e0aa706066542d1485edc0ad3a49afdcf",
+        "size": 369152
+      },
+      {
+        "path": "COPYING.txt",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/ct800/COPYING.txt",
+        "gitBlob": "94a9ed024d3859793618152ea559a168bbcbb5e2",
+        "size": 35147
+      }
+    ],
+    "installedBytes": 404949
+  },
+  {
+    "id": "irina",
+    "name": "Irina",
+    "version": "0.24",
+    "category": "Lightweight",
+    "license": "GPL-3.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/irina",
+    "downloadBytes": 909931,
+    "exe": "irina.exe",
+    "files": [
+      {
+        "path": "irina.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/irina/irina.exe",
+        "gitBlob": "d5870e7cd509aed91b822346f4e8279c63532f55",
+        "size": 203776
+      },
+      {
+        "path": "irina.bin",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/irina/irina.bin",
+        "gitBlob": "6276857e6f644e756ac7498e18f85e3c04551eea",
+        "size": 671008
+      },
+      {
+        "path": "COPYING.txt",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/irina/COPYING.txt",
+        "gitBlob": "94a9ed024d3859793618152ea559a168bbcbb5e2",
+        "size": 35147
+      }
+    ],
+    "installedBytes": 910679
+  },
+  {
+    "id": "glaurung",
+    "name": "Glaurung",
+    "version": "2.2",
+    "category": "Lightweight",
+    "license": "GPL-3.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/glaurung",
+    "downloadBytes": 1059659,
+    "exe": "Windows/glaurung-w64.exe",
+    "files": [
+      {
+        "path": "Windows/glaurung-w64.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/glaurung/Windows/glaurung-w64.exe",
+        "gitBlob": "188d92b15d40913a4351eb0e345e2565df86d9d5",
+        "size": 1024512
+      },
+      {
+        "path": "Copying.txt",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/glaurung/Copying.txt",
+        "gitBlob": "94a9ed024d3859793618152ea559a168bbcbb5e2",
+        "size": 35147
+      }
+    ],
+    "installedBytes": 1060332
+  },
+  {
+    "id": "gambitfruit",
+    "name": "Gambit Fruit",
+    "version": "4b",
+    "category": "Lightweight",
+    "license": "GPL-2.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/gambitfruit",
+    "downloadBytes": 190041,
+    "exe": "gfruit.exe",
+    "files": [
+      {
+        "path": "gfruit.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/gambitfruit/gfruit.exe",
+        "gitBlob": "838d607503467b9b8b5789b784fddcb62c920620",
+        "size": 172032
+      },
+      {
+        "path": "copying.txt",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/gambitfruit/copying.txt",
+        "gitBlob": "5b6e7c66c276e7610d4a73c70ec1a1f7c1003259",
+        "size": 18009
+      }
+    ],
+    "installedBytes": 190694
+  },
+  {
+    "id": "eguzki",
+    "name": "Eguzki",
+    "version": "1.0",
+    "category": "Lightweight",
+    "license": "GPL-2.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/eguzki",
+    "downloadBytes": 776955,
+    "exe": "eguzki.exe",
+    "files": [
+      {
+        "path": "eguzki.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/eguzki/eguzki.exe",
+        "gitBlob": "766c6e41801f5efc4953956a7b478c6cdd867fc1",
+        "size": 125966
+      },
+      {
+        "path": "eguzki.bin",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/eguzki/eguzki.bin",
+        "gitBlob": "4e18fbfc37c7da099bb783a97be2197c51075c68",
+        "size": 632944
+      },
+      {
+        "path": "LICENSE.txt",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/eguzki/LICENSE.txt",
+        "gitBlob": "1b8a5cdd20283d6673d4fcc0c0cbbce7eb919d8d",
+        "size": 18045
+      }
+    ],
+    "installedBytes": 777708
+  },
+  {
+    "id": "discocheck",
+    "name": "DiscoCheck",
+    "version": "5.2",
+    "category": "Classic",
+    "license": "GPL-3.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/discocheck",
+    "files": [
+      {
+        "path": "DiscoCheck.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/discocheck/DiscoCheck.exe",
+        "size": 717312,
+        "gitBlob": "da9b16e7f6884ef31921809eac953d5eceb9f330"
+      },
+      {
+        "path": "license",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/discocheck/license",
+        "size": 35148,
+        "gitBlob": "10926e87f113fb026c366866d6fa466061562870"
+      }
+    ],
+    "exe": "DiscoCheck.exe",
+    "downloadBytes": 752460,
+    "installedBytes": 753110
+  },
+  {
+    "id": "texel",
+    "name": "Texel",
+    "version": "lucas-classic",
+    "category": "Classic",
+    "license": "GPL-3.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/texel",
+    "files": [
+      {
+        "path": "texel64old.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/texel/texel64old.exe",
+        "size": 1929216,
+        "gitBlob": "dcdf3c428d7e710156eeb605163aabecb6ff5ce6"
+      },
+      {
+        "path": "COPYING",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/texel/COPYING",
+        "size": 35147,
+        "gitBlob": "94a9ed024d3859793618152ea559a168bbcbb5e2"
+      }
+    ],
+    "exe": "texel64old.exe",
+    "downloadBytes": 1964363,
+    "installedBytes": 1965015
+  },
+  {
+    "id": "rocinante",
+    "name": "Rocinante",
+    "version": "2.0",
+    "category": "Classic",
+    "license": "GPL-3.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/rocinante",
+    "files": [
+      {
+        "path": "Windows/Intel/rocinante-20-32-ja.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/rocinante/Windows/Intel/rocinante-20-32-ja.exe",
+        "size": 188416,
+        "gitBlob": "0b9a107f1cd2088af9caee3b79908165aca91496"
+      },
+      {
+        "path": "Copying.txt",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/rocinante/Copying.txt",
+        "size": 35148,
+        "gitBlob": "10926e87f113fb026c366866d6fa466061562870"
+      }
+    ],
+    "exe": "Windows/Intel/rocinante-20-32-ja.exe",
+    "downloadBytes": 223564,
+    "installedBytes": 224260
+  },
+  {
+    "id": "simplex",
+    "name": "Simplex",
+    "version": "0.98",
+    "category": "Classic",
+    "license": "GPL-3.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/simplex",
+    "files": [
+      {
+        "path": "Windows/simplex-098-32-ja.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/simplex/Windows/simplex-098-32-ja.exe",
+        "size": 98304,
+        "gitBlob": "f9da26c72ecb3db3e34938201574a785dba95c95"
+      },
+      {
+        "path": "Copying.txt",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/simplex/Copying.txt",
+        "size": 35148,
+        "gitBlob": "10926e87f113fb026c366866d6fa466061562870"
+      }
+    ],
+    "exe": "Windows/simplex-098-32-ja.exe",
+    "downloadBytes": 133452,
+    "installedBytes": 134126
+  },
+  {
+    "id": "umko",
+    "name": "Umko",
+    "version": "lucas-classic",
+    "category": "Classic",
+    "license": "GPL-3.0",
+    "source": "https://github.com/lukasmonk/lucaschessR6/tree/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/umko",
+    "files": [
+      {
+        "path": "w32/umko_x32.exe",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/umko/w32/umko_x32.exe",
+        "size": 794624,
+        "gitBlob": "a3800964d8a77d0e75deb6601d63399d18b44f8b"
+      },
+      {
+        "path": "Copying.txt",
+        "url": "https://raw.githubusercontent.com/lukasmonk/lucaschessR6/9b1c1d073423f67e5f99c439918913d4f32caa5c/bin/OS/win32/Engines/umko/Copying.txt",
+        "size": 35147,
+        "gitBlob": "94a9ed024d3859793618152ea559a168bbcbb5e2"
+      }
+    ],
+    "exe": "w32/umko_x32.exe",
+    "downloadBytes": 829771,
+    "installedBytes": 830426
+  },
+  {
+    "id": "weiss",
+    "name": "Weiss",
+    "version": "v1.4",
+    "category": "Lightweight",
+    "license": "GPL-3.0",
+    "source": "https://github.com/TerjeKir/weiss/releases/tag/v1.4",
+    "previous": true,
+    "downloadBytes": 461184,
+    "installedBytes": 1332485,
+    "url": "https://github.com/TerjeKir/weiss/releases/download/v1.4/Weiss-1.4-windows-collection.zip",
+    "sha256": "56e89a173b54de7fd8343897ed519e3656ea08680c33eea425656e94c5c80cf5"
+  }
+]

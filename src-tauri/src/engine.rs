@@ -21,6 +21,8 @@ pub struct Engines {
     logs: Arc<Mutex<VecDeque<LogEntry>>>,
     usage: Arc<Mutex<ResourceState>>,
     gpu: Arc<AtomicBool>,
+    idle: Arc<Mutex<Vec<WarmEngine>>>,
+    generation: Arc<std::sync::atomic::AtomicU64>,
 }
 
 struct SearchJob {
@@ -89,6 +91,82 @@ struct Lease {
     token: String,
     gpu: Option<Arc<AtomicBool>>,
 }
+
+struct WarmEngine {
+    key: String,
+    engine: String,
+    channel: String,
+    since: Instant,
+    ttl: Duration,
+    hash: u32,
+    gpu: bool,
+    identity: Identity,
+    flow: EngineFlow,
+}
+
+struct EngineFlow {
+    process: EngineProcess,
+    output: mpsc::Receiver<String>,
+    log_channel: Arc<Mutex<String>>,
+}
+
+impl EngineFlow {
+    fn start(command: &mut Command, engines: &Engines, channel: &str) -> Result<Self, String> {
+        let mut process =
+            EngineProcess::new(command.spawn().map_err(|e| format!("Запуск движка: {e}"))?);
+        let stdout = process.child.stdout.take().unwrap();
+        let stderr = process.child.stderr.take().unwrap();
+        let (sender, output) = mpsc::sync_channel(128);
+        let log_channel = Arc::new(Mutex::new(channel.to_owned()));
+        let logger = engines.logs.clone();
+        let label = log_channel.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if let Ok(channel) = label.lock() {
+                    push_log(&logger, &channel, "!", &line);
+                }
+            }
+        });
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            process,
+            output,
+            log_channel,
+        })
+    }
+
+    fn send(&mut self, line: &str, engines: &Engines, channel: &str) -> Result<(), String> {
+        engines.record(channel, "→", line);
+        let stdin = self.process.child.stdin.as_mut().unwrap();
+        writeln!(stdin, "{line}")
+            .and_then(|_| stdin.flush())
+            .map_err(|e| format!("Связь с движком: {e}"))
+    }
+}
+
+fn push_log(
+    log: &Mutex<VecDeque<LogEntry>>,
+    channel: &str,
+    direction: &'static str,
+    message: &str,
+) {
+    if let Ok(mut log) = log.lock() {
+        if log.len() == 260 {
+            log.pop_front();
+        }
+        log.push_back(LogEntry {
+            channel: channel.into(),
+            direction,
+            message: message.chars().take(1600).collect(),
+        });
+    }
+}
 impl Drop for Lease {
     fn drop(&mut self) {
         if let Ok(mut state) = self.state.lock() {
@@ -102,13 +180,24 @@ impl Drop for Lease {
 
 impl Engines {
     pub fn new(folder: PathBuf) -> Self {
-        Self {
+        let state = Self {
             folder,
             jobs: Default::default(),
             logs: Default::default(),
             usage: Default::default(),
             gpu: Default::default(),
-        }
+            idle: Default::default(),
+            generation: Default::default(),
+        };
+        let pool = Arc::downgrade(&state.idle);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(400));
+            let Some(pool) = pool.upgrade() else { break };
+            if let Ok(mut entries) = pool.lock() {
+                entries.retain(|row| row.since.elapsed() < row.ttl);
+            };
+        });
+        state
     }
 
     fn stockfish(&self) -> PathBuf {
@@ -129,6 +218,18 @@ impl Engines {
                 job.cancelled.store(true, Ordering::Relaxed);
             }
         }
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        if let Ok(mut pool) = self.idle.lock() {
+            pool.clear();
+        }
+    }
+
+    pub fn reserve_llm_gpu(&self) -> Option<Arc<AtomicBool>> {
+        let lease = self.reserve_gpu()?;
+        if let Ok(mut pool) = self.idle.lock() {
+            pool.retain(|session| !session.gpu);
+        }
+        Some(lease)
     }
 
     pub fn reserve_gpu(&self) -> Option<Arc<AtomicBool>> {
@@ -139,16 +240,7 @@ impl Engines {
     }
 
     fn record(&self, channel: &str, direction: &'static str, message: &str) {
-        if let Ok(mut log) = self.logs.lock() {
-            if log.len() == 260 {
-                log.pop_front();
-            }
-            log.push_back(LogEntry {
-                channel: channel.to_owned(),
-                direction,
-                message: message.chars().take(1600).collect(),
-            });
-        }
+        push_log(&self.logs, channel, direction, message)
     }
 
     fn acquire(&self, req: &Search, cancelled: &AtomicBool) -> Result<Lease, String> {
@@ -243,6 +335,8 @@ pub struct Search {
     #[serde(default)]
     limits: Limits,
     ollama_address: Option<String>,
+    idle_seconds: Option<u64>,
+    one_shot: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -260,6 +354,9 @@ pub struct SearchResult {
     best_move: Option<String>,
     lines: Vec<Line>,
     identity: Identity,
+    pid: u32,
+    reused: bool,
+    startup_ms: u128,
 }
 
 struct EngineProcess {
@@ -281,19 +378,18 @@ impl EngineProcess {
 }
 
 #[cfg(windows)]
-struct ProcessJob(windows_sys::Win32::Foundation::HANDLE);
-
-#[cfg(windows)]
-impl Drop for ProcessJob {
-    fn drop(&mut self) {
-        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
-    }
+struct ProcessJob {
+    _handle: std::os::windows::io::OwnedHandle,
 }
 
 #[cfg(windows)]
 impl ProcessJob {
     fn attach(child: &Child) -> std::io::Result<Self> {
-        use std::{mem::size_of_val, os::windows::io::AsRawHandle, ptr::null};
+        use std::{
+            mem::size_of_val,
+            os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+            ptr::null,
+        };
         use windows_sys::Win32::System::JobObjects::{
             AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
             SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
@@ -304,7 +400,9 @@ impl ProcessJob {
         if handle.is_null() {
             return Err(std::io::Error::last_os_error());
         }
-        let job = Self(handle);
+        let job = Self {
+            _handle: unsafe { OwnedHandle::from_raw_handle(handle) },
+        };
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         let linked = unsafe {
@@ -515,145 +613,229 @@ fn search(
         }
     }
     let _lease = engines.acquire(&req, cancelled)?;
-    let mut process =
-        EngineProcess::new(command.spawn().map_err(|e| format!("Запуск движка: {e}"))?);
-    if let Some(mut state) = task.and_then(|task| task.lock().ok()) {
-        state.pid = Some(process.child.id());
-        state.stage = "uci".into();
+    if adapter == "leela"
+        && tauri::async_runtime::block_on(crate::llm::gpu_busy(
+            req.ollama_address
+                .as_deref()
+                .unwrap_or("http://127.0.0.1:11434"),
+        ))
+    {
+        return Err("Ollama удерживает модель на GPU. Освободите модель в библиотеке.".into());
     }
-    let stdout = process.child.stdout.take().unwrap();
-    let stderr = process.child.stderr.take().unwrap();
-    let logger = engines.clone();
-    let channel = req.channel.clone();
-    std::thread::spawn(move || {
-        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            logger.record(&channel, "!", &line);
+    let started = Instant::now();
+    let generation = engines.generation.load(Ordering::Acquire);
+    let gpu = adapter == "leela";
+    let ttl = Duration::from_secs(req.idle_seconds.unwrap_or(90).min(600));
+    let transient = req.one_shot.unwrap_or(false)
+        || ttl.is_zero()
+        || entry.is_some_and(|row| {
+            row.options
+                .keys()
+                .any(|key| key.eq_ignore_ascii_case("Clear Hash"))
+        });
+    let hash = req.hash.clamp(16, req.limits.memory.clamp(16, 4096));
+    let key = json!([
+        req.engine,
+        path,
+        adapter,
+        entry.map(|e| (&e.weights, &e.options)),
+        req.threads.clamp(1, req.limits.threads.clamp(1, 32)),
+        hash,
+        req.multi_pv,
+        req.elo,
+        req.skill,
+        req.syzygy
+    ])
+    .to_string();
+    let active_hash = engines
+        .usage
+        .lock()
+        .map(|usage| usage.running.values().map(|(_, hash)| hash).sum::<u32>())
+        .unwrap_or(hash);
+    let mut reused = false;
+    let mut cached = {
+        let mut pool = engines.idle.lock().map_err(|e| e.to_string())?;
+        pool.retain_mut(|row| {
+            row.since.elapsed() < row.ttl && matches!(row.flow.process.child.try_wait(), Ok(None))
+        });
+        let found = if transient {
+            None
+        } else {
+            pool.iter()
+                .rposition(|row| row.key == key)
+                .map(|index| pool.remove(index))
+        };
+        while !pool.is_empty()
+            && (active_hash + pool.iter().map(|row| row.hash).sum::<u32>() > req.limits.memory
+                || gpu && pool.iter().any(|row| row.gpu))
+        {
+            pool.remove(0);
         }
-    });
-    let (sender, receiver) = mpsc::sync_channel(128);
-    std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if sender.send(line).is_err() {
-                break;
-            }
-        }
-    });
-    let mut send = |line: &str| {
-        engines.record(&req.channel, "→", line);
-        let stdin = process.child.stdin.as_mut().unwrap();
-        writeln!(stdin, "{line}")
-            .and_then(|_| stdin.flush())
-            .map_err(|e| format!("Связь с движком: {e}"))
+        found
     };
-    let duration = req.time_ms.clamp(30, 30_000);
-    let receive = |deadline: Instant,
-                   poll: &mut dyn FnMut() -> Result<(), String>|
-     -> Result<String, String> {
-        loop {
-            if cancelled.load(Ordering::Relaxed) {
-                return Err("cancelled".into());
-            }
-            if Instant::now() > deadline {
-                return Err("Движок не ответил вовремя.".into());
-            }
-            poll()?;
-            match receiver.recv_timeout(Duration::from_millis(30)) {
-                Ok(line) => {
-                    if !line.starts_with("info depth")
-                        || !line.contains(" multipv ")
-                        || line.contains(" multipv 1 ")
-                    {
-                        engines.record(&req.channel, "←", &line);
+    let channel = req.channel.as_str();
+    let receive =
+        |flow: &mut EngineFlow, deadline: Instant, searching: bool| -> Result<String, String> {
+            loop {
+                if cancelled.load(Ordering::Acquire) {
+                    if searching {
+                        let _ = flow.send("stop", engines, channel);
                     }
-                    return Ok(line);
+                    return Err("cancelled".into());
                 }
-                Err(mpsc::RecvTimeoutError::Timeout) => (),
-                Err(_) => return Err("Процесс движка завершился.".into()),
+                if Instant::now() > deadline {
+                    if searching {
+                        let _ = flow.send("stop", engines, channel);
+                    }
+                    return Err("Движок не ответил вовремя.".into());
+                }
+                if searching && expedited.swap(false, Ordering::Relaxed) {
+                    flow.send("stop", engines, channel)?;
+                }
+                match flow.output.recv_timeout(Duration::from_millis(25)) {
+                    Ok(line) => {
+                        if !line.starts_with("info depth")
+                            || !line.contains(" multipv ")
+                            || line.contains(" multipv 1 ")
+                        {
+                            engines.record(channel, "←", &line);
+                        }
+                        return Ok(line);
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => (),
+                    Err(_) => return Err("Процесс движка завершился.".into()),
+                }
             }
-        }
+        };
+    let ready = |flow: &mut EngineFlow, deadline: Instant| -> Result<(), String> {
+        flow.send("isready", engines, channel)?;
+        while receive(flow, deadline, false)?.trim() != "readyok" {}
+        Ok(())
     };
-    send("uci")?;
+    if let Some(old) = cached.as_mut() {
+        if let Ok(mut label) = old.flow.log_channel.lock() {
+            *label = channel.to_owned();
+        }
+        let check = (|| {
+            if old.channel != channel {
+                old.flow.send("ucinewgame", engines, channel)?;
+            }
+            ready(&mut old.flow, Instant::now() + Duration::from_millis(1800))
+        })();
+        if let Err(error) = check {
+            if cancelled.load(Ordering::Acquire) {
+                return Err(error);
+            }
+            engines.record(channel, "!", "Перезапуск процесса после сбоя isready");
+            cached = None;
+        }
+    }
     let startup = Instant::now()
         + Duration::from_secs(if matches!(adapter, "maia3" | "leela") {
             45
         } else {
             12
         });
-    let mut identity = Identity::default();
-    loop {
-        let output = receive(startup, &mut || Ok(()))?;
-        if output.trim() == "uciok" {
-            break;
+    let (mut flow, mut identity) = if let Some(old) = cached {
+        reused = true;
+        (old.flow, old.identity)
+    } else {
+        (
+            EngineFlow::start(&mut command, engines, channel)?,
+            Identity::default(),
+        )
+    };
+    let pid = flow.process.child.id();
+    if let Some(mut state) = task.and_then(|task| task.lock().ok()) {
+        state.pid = Some(pid);
+        state.stage = "uci".into();
+    }
+    if !reused {
+        flow.send("uci", engines, channel)?;
+        loop {
+            let output = receive(&mut flow, startup, false)?;
+            if output.trim() == "uciok" {
+                break;
+            }
+            identity.line(&output);
         }
-        identity.line(&output);
-    }
-    let mut settings: BTreeMap<String, Value> =
-        entry.map(|row| row.options.clone()).unwrap_or_default();
-    settings.retain(|name, _| {
-        ![
-            "Threads",
-            "Hash",
-            "MultiPV",
-            "Ponder",
-            "UCI_Chess960",
-            "WeightsFile",
-            "Backend",
-        ]
-        .iter()
-        .any(|key| key.eq_ignore_ascii_case(name))
-    });
-    if maia {
-        settings.insert("NodesAsPlayouts".into(), json!(true));
-    }
-    settings.insert(
-        "Threads".into(),
-        json!(if maia {
-            1
-        } else {
-            req.threads.clamp(1, req.limits.threads.clamp(1, 32))
-        }),
-    );
-    settings.insert(
-        "Hash".into(),
-        json!(req.hash.clamp(16, req.limits.memory.clamp(16, 4096))),
-    );
-    settings.insert("MultiPV".into(), json!(req.multi_pv.clamp(1, 8)));
-    settings.insert("Ponder".into(), json!(false));
-    if let Some(elo) = req.elo {
-        if identity.option("UCI_Elo").is_some() && identity.option("UCI_LimitStrength").is_some() {
-            settings.insert("UCI_LimitStrength".into(), json!(true));
-            settings.insert("UCI_Elo".into(), json!(elo));
-        } else if adapter == "maia3" {
-            for name in ["Elo", "SelfElo", "OppoElo"] {
-                settings.insert(name.into(), json!(elo));
+        let mut settings: BTreeMap<String, Value> =
+            entry.map(|row| row.options.clone()).unwrap_or_default();
+        settings.retain(|name, _| {
+            ![
+                "Threads",
+                "Hash",
+                "MultiPV",
+                "Ponder",
+                "UCI_Chess960",
+                "WeightsFile",
+                "Backend",
+            ]
+            .iter()
+            .any(|key| key.eq_ignore_ascii_case(name))
+        });
+        if maia {
+            settings.insert("NodesAsPlayouts".into(), json!(true));
+        }
+        settings.insert(
+            "Threads".into(),
+            json!(if maia {
+                1
+            } else {
+                req.threads.clamp(1, req.limits.threads.clamp(1, 32))
+            }),
+        );
+        settings.insert(
+            "Hash".into(),
+            json!(req.hash.clamp(16, req.limits.memory.clamp(16, 4096))),
+        );
+        settings.insert("MultiPV".into(), json!(req.multi_pv.clamp(1, 8)));
+        settings.insert("Ponder".into(), json!(false));
+        if let Some(elo) = req.elo {
+            if identity.option("UCI_Elo").is_some()
+                && identity.option("UCI_LimitStrength").is_some()
+            {
+                settings.insert("UCI_LimitStrength".into(), json!(true));
+                settings.insert("UCI_Elo".into(), json!(elo));
+            } else if adapter == "maia3" {
+                for name in ["Elo", "SelfElo", "OppoElo"] {
+                    settings.insert(name.into(), json!(elo));
+                }
+            }
+        } else if let Some(skill) = req.skill {
+            settings.insert("Skill Level".into(), json!(skill.min(20)));
+        }
+        if let Some(folder) = req.syzygy.as_ref().filter(|p| Path::new(p).is_dir()) {
+            settings.insert("SyzygyPath".into(), json!(folder));
+        }
+        if adapter == "uci" {
+            if let Some(weights) = entry
+                .and_then(|e| e.weights.as_ref())
+                .filter(|p| Path::new(p).is_file())
+            {
+                let option = if identity.option("NNUENetpath").is_some() {
+                    "NNUENetpath"
+                } else {
+                    "EvalFile"
+                };
+                settings.insert(option.into(), json!(weights));
             }
         }
-    } else if let Some(skill) = req.skill {
-        settings.insert("Skill Level".into(), json!(skill.min(20)));
-    }
-    if let Some(folder) = req.syzygy.as_ref().filter(|p| Path::new(p).is_dir()) {
-        settings.insert("SyzygyPath".into(), json!(folder));
-    }
-    if adapter == "uci" {
-        if let Some(weights) = entry
-            .and_then(|e| e.weights.as_ref())
-            .filter(|p| Path::new(p).is_file())
-        {
-            settings.insert("EvalFile".into(), json!(weights));
+        for (name, value) in settings {
+            if let Some(option) = identity.option(&name).and_then(|opt| opt.command(&value)) {
+                flow.send(&option, engines, channel)?;
+            }
         }
+        flow.send("ucinewgame", engines, channel)?;
+        ready(&mut flow, startup)?;
     }
-    for (name, value) in settings {
-        if let Some(option) = identity.option(&name).and_then(|opt| opt.command(&value)) {
-            send(&option)?;
-        }
-    }
-    send("isready")?;
-    while receive(startup, &mut || Ok(()))?.trim() != "readyok" {}
+    let startup_ms = started.elapsed().as_millis();
+    let duration = req.time_ms.clamp(30, 30_000);
     let mut position = format!("position fen {}", req.fen);
     if !req.moves.is_empty() {
         position.push_str(&format!(" moves {}", req.moves.join(" ")));
     }
-    send(&position)?;
+    flow.send(&position, engines, channel)?;
     let mut go = if maia {
         "go nodes 1".to_owned()
     } else if matches!(adapter, "leela" | "maia3") {
@@ -664,20 +846,14 @@ fn search(
     if let Some(roots) = req.roots {
         go.push_str(&format!(" searchmoves {}", roots.join(" ")));
     }
-    send(&go)?;
+    flow.send(&go, engines, channel)?;
     if let Some(mut state) = task.and_then(|task| task.lock().ok()) {
         state.stage = "search".into();
     }
     let deadline = Instant::now() + Duration::from_millis(u64::from(duration) + 5000);
     let mut lines: BTreeMap<u32, Line> = BTreeMap::new();
-    let mut poll = || {
-        if expedited.swap(false, Ordering::Relaxed) {
-            send("stop")?;
-        }
-        Ok(())
-    };
     loop {
-        let output = receive(deadline, &mut poll)?;
+        let output = receive(&mut flow, deadline, true)?;
         if output.starts_with("info ") {
             let field = |name| {
                 output
@@ -702,9 +878,39 @@ fn search(
                 .filter(|m| uci_move(m))
                 .map(str::to_owned);
             let depth = lines.get(&1).map_or(0, |line| line.depth);
+            if best_move.is_some()
+                && !transient
+                && generation == engines.generation.load(Ordering::Acquire)
+                && !cancelled.load(Ordering::Acquire)
+            {
+                if let Ok(mut pool) = engines.idle.lock() {
+                    while !pool.is_empty()
+                        && (pool.len() >= req.limits.parallel.clamp(1, 4) as usize
+                            || pool.iter().map(|row| row.hash).sum::<u32>() + hash
+                                > req.limits.memory.clamp(16, 4096)
+                            || gpu && pool.iter().any(|row| row.gpu))
+                    {
+                        pool.remove(0);
+                    }
+                    pool.push(WarmEngine {
+                        key,
+                        engine: req.engine.clone(),
+                        channel: channel.into(),
+                        since: Instant::now(),
+                        ttl,
+                        hash,
+                        gpu,
+                        identity: identity.clone(),
+                        flow,
+                    });
+                }
+            }
             return Ok(SearchResult {
                 best_move,
                 identity,
+                pid,
+                reused,
+                startup_ms,
                 lines: lines
                     .into_values()
                     .filter(|line| line.depth == depth)
@@ -733,6 +939,7 @@ pub async fn search_engine(
             "game"
                 | "analysis"
                 | "coach"
+                | "coach-tool"
                 | "compare-left"
                 | "compare-right"
                 | "diagnostic"
@@ -832,7 +1039,10 @@ pub fn engine_status(state: State<'_, Engines>) -> [bool; 2] {
 }
 
 #[tauri::command]
-pub fn engine_inventory(state: State<'_, Engines>) -> Vec<EngineEntry> {
+pub fn engine_inventory(
+    state: State<'_, Engines>,
+    resources: State<'_, crate::resources::Resources>,
+) -> Vec<Value> {
     let mut rows = vec![
         EngineEntry {
             id: "stockfish".into(),
@@ -879,7 +1089,20 @@ pub fn engine_inventory(state: State<'_, Engines>) -> Vec<EngineEntry> {
             });
         }
     }
-    rows
+    let mut inventory = rows
+        .into_iter()
+        .filter_map(|row| serde_json::to_value(row).ok())
+        .collect::<Vec<_>>();
+    for entry in &mut inventory {
+        entry["category"] = json!(match entry["id"].as_str() {
+            Some("maia" | "maia3") => "Human-like",
+            Some("leela") => "Neural GPU",
+            Some("rodent") => "Personality",
+            _ => "NNUE",
+        });
+    }
+    inventory.extend(crate::resources::installed(&resources));
+    inventory
 }
 
 #[tauri::command]
@@ -898,12 +1121,26 @@ pub fn engine_diagnostics(state: State<'_, Engines>) -> Value {
         })
         .unwrap_or_default();
     let log = state.logs.lock().map(|log| log.clone()).unwrap_or_default();
-    json!({ "active": active, "log": log, "gpuReserved": state.gpu.load(Ordering::Acquire) })
+    let idle = state
+        .idle
+        .lock()
+        .map(|pool| {
+            pool.iter().map(|row| json!({
+        "engine": row.engine, "pid": row.flow.process.child.id(), "hash": row.hash, "gpu": row.gpu,
+        "idleSeconds": row.since.elapsed().as_secs()
+    })).collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    json!({ "active": active, "idle": idle, "log": log, "gpuReserved": state.gpu.load(Ordering::Acquire) })
 }
 
 #[tauri::command]
 pub fn stop_engine_tasks(state: State<'_, Engines>, engine: Option<String>) {
     if let Some(engine) = engine {
+        state.generation.fetch_add(1, Ordering::AcqRel);
+        if let Ok(mut pool) = state.idle.lock() {
+            pool.retain(|row| row.engine != engine);
+        }
         if let Ok(jobs) = state.jobs.lock() {
             for job in jobs.values() {
                 if job.task.lock().is_ok_and(|task| task.engine == engine) {
@@ -984,6 +1221,8 @@ mod tests {
                 priority: 1,
                 limits: Limits::default(),
                 ollama_address: None,
+                idle_seconds: Some(0),
+                one_shot: None,
             };
             let result = search(
                 &engines,
@@ -1043,6 +1282,8 @@ mod tests {
             priority: 1,
             limits: Limits::default(),
             ollama_address: None,
+            idle_seconds: Some(0),
+            one_shot: None,
         };
         let flag = AtomicBool::new(false);
         let run = |mode| search(&engines, request(mode), &flag, &flag, None);

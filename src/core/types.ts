@@ -1,7 +1,8 @@
 import type { Color } from 'chess.js'
+import type { CoachProvider } from './coach-types'
 import type { Appearance, pieceSets, themes } from '../ui/appearance'
 
-export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare' | 'engines'
+export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare' | 'engines' | 'aiCoach'
 export type EngineId = string
 export type UciValue = string | boolean | number
 export type UciOption = { name: string; kind: 'check' | 'spin' | 'combo' | 'string' | 'button'; default?: string | null; min?: number | null; max?: number | null; choices: string[] }
@@ -10,10 +11,19 @@ export type EngineEntry = {
   id: EngineId; name: string; adapter: 'uci' | 'maia' | 'leela' | 'maia3'; exe?: string | null; weights?: string | null;
   options: Record<string, UciValue>; disabled: boolean; removed?: boolean;
   threadLimit?: number; hashLimit?: number;
+  oneShot?: boolean;
+  category?: string; version?: string; license?: string; source?: string; bytes?: number; favorite?: boolean; startupMs?: number;
+  managed?: boolean; qualified?: boolean; protocolOptions?: string[];
+  versions?: Pick<EngineEntry, 'version' | 'name' | 'exe' | 'weights' | 'bytes' | 'source' | 'qualified' | 'protocolOptions' | 'startupMs'>[];
   diagnostic?: { at: number; error?: string; identity?: EngineIdentity; moves?: string[] };
 }
-export type ResourceLimits = { threads: number; memory: number; parallel: number }
-export type LlmSettings = { url: string; model: string; timeout: number; keepAlive: number }
+export type ResourceLimits = { threads: number; memory: number; parallel: number; idleSeconds: number }
+export type LlmSettings = {
+  url: string; model: string; quickModel: string; deepModel: string; timeout: number; keepAlive: number;
+  context: number; tokens: number; temperature: number; thinking: boolean; showThinking: boolean; toolCalling: boolean;
+  priority: 'game' | 'coach' | 'balanced' | 'economy';
+  provider: CoachProvider; hybridAutomation: boolean;
+}
 export type BookVisit = { id: string; times: number; moves: Record<string, number> }
 export type Style = { aggression: number; exchange: number; sacrifice: number; openness: number; risk: number; mistakes: number; speed: number }
 export type GameConfig = {
@@ -65,7 +75,7 @@ export type OpeningProgress = { id: string; favorite: boolean; repertoire: boole
 export type Position = { id: string; fen: string; name: string; at: number }
 export type EndgameResult = { id: string; lesson: string; at: number; success: boolean }
 export type EngineLine = { depth: number; centipawns: number | null; mate: number | null; pv: string[] }
-export type EngineResult = { bestMove: string | null; lines: EngineLine[]; identity?: EngineIdentity }
+export type EngineResult = { bestMove: string | null; lines: EngineLine[]; identity?: EngineIdentity; pid?: number; reused?: boolean; startupMs?: number }
 export type Label = 'Лучший ход' | 'Отличный ход' | 'Хороший ход' | 'Неточность' | 'Ошибка' | 'Грубая ошибка'
 export type MoveReview = {
   ply: number; fen: string; move: string; san: string; color: Color; loss: number; label: Label;

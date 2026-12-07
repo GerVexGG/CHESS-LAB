@@ -1,10 +1,11 @@
 import { create } from 'zustand'
+import type { CoachChat } from './coach-types'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { defaultConfig, pause } from './game'
 import { lookDefaults } from '../ui/appearance'
 import { START } from './chess'
 import { addTab, closeTab, emptyDesk, forkGame } from './workbench'
-import type { AnalysisDocument, Attempt, BookVisit, Desk, DeskTab, EndgameResult, EngineEntry, Game, Guide, Opening, OpeningProgress, OpponentPreset, Position, Review, Route, Settings } from './types'
+import type { AnalysisDocument, Attempt, BookVisit, Desk, DeskTab, EndgameResult, EngineEntry, Game, Guide, MoveReview, Opening, OpeningProgress, OpponentPreset, Position, Review, Route, Settings } from './types'
 
 export const guideDefaults: Guide = {
   enabled: false, best: true, candidates: true, arrows: true, attacked: false, undefended: false,
@@ -18,18 +19,21 @@ export const defaults: Settings = {
   keys: { fullscreen: 'F11', flip: 'f', pause: ' ' }, game: defaultConfig, pieces: 'classic', showPanel: true,
   look: lookDefaults,
   backgroundGames: false, concealThemes: false, pinnedPanels: true,
-  limits: { threads: 10, memory: 768, parallel: 3 },
-  llm: { url: 'http://127.0.0.1:11434', model: '', timeout: 35000, keepAlive: 0 },
+  limits: { threads: 10, memory: 768, parallel: 3, idleSeconds: 90 },
+  llm: { url: 'http://127.0.0.1:11434', model: 'qwen3:8b', quickModel: '', deepModel: '', timeout: 45000, keepAlive: 0,
+    context: 4096, tokens: 450, temperature: .25, thinking: false, showThinking: false, toolCalling: false, priority: 'balanced',
+    provider: 'smart', hybridAutomation: true },
 }
 
 interface Collections {
   games: Game; settings: Settings; attempts: Attempt; openings: OpeningProgress; customOpenings: Opening; positions: Position; reviews: Review; endgames: EndgameResult; desks: Desk
   engineEntries: EngineEntry; opponentPresets: OpponentPreset; bookVisits: BookVisit
+  coachChats: CoachChat
 }
 type Collection = keyof Collections
 type Records = { [K in Collection]: Collections[K][] }
 const empty: Records = { games: [], settings: [defaults], attempts: [], openings: [], customOpenings: [], positions: [], reviews: [], endgames: [], desks: [emptyDesk],
-  engineEntries: [], opponentPresets: [], bookVisits: [] }
+  engineEntries: [], opponentPresets: [], bookVisits: [], coachChats: [] }
 const browserKey = 'chess-lab-workspace'
 let writes: Promise<unknown> = Promise.resolve()
 
@@ -46,6 +50,8 @@ type Workspace = Records & {
   route: Route; active: string | null; analysis: AnalysisDocument | null; comparison: [string, string] | null;
   editorFen: string; puzzleId?: string; puzzleTheme?: string; ready: boolean; engines: [boolean, boolean]; error: string;
   engineInventory: EngineEntry[];
+  enginePane?: string; unloadModelPrompt?: boolean;
+  coachExercise?: MoveReview;
   notice: { message: string; type: 'ok' | 'error'; key: number } | null;
   go: (route: Route) => void; notify: (message: string, type?: 'ok' | 'error') => void;
   put: <K extends Collection>(collection: K, item: Collections[K], snapshot?: Collections[K]) => void;
@@ -206,7 +212,7 @@ export async function loadWorkspace() {
       ...defaults, ...saved, guide: { ...guideDefaults, ...saved?.guide },
       game: { ...defaultConfig, ...saved?.game, style: { ...defaultConfig.style, ...saved?.game?.style } },
       keys: { ...defaults.keys, ...saved?.keys }, look: { ...lookDefaults, ...saved?.look },
-      limits: { ...defaults.limits, ...saved?.limits }, llm: { ...defaults.llm, ...saved?.llm },
+      limits: { ...defaults.limits, ...saved?.limits }, llm: { ...defaults.llm, ...saved?.llm, model: saved?.llm?.model || defaults.llm.model },
     }] })
     const state = useLab.getState()
     const desk = state.desks[0]
@@ -229,7 +235,16 @@ export async function loadWorkspace() {
 
 export function getEngineEntries(state = useLab.getState()) {
   const entries = new Map(state.engineInventory.map(row => [row.id, row]))
-  for (const row of state.engineEntries) entries.set(row.id, row)
+  for (const row of state.engineEntries) {
+    const managed = entries.get(row.id)
+    if (row.managed && !managed?.managed) continue
+    if (managed?.managed) {
+      const release = managed.versions?.find(version => version.version === row.version) ?? managed
+      entries.set(row.id, { ...managed, ...row, ...release, versions: managed.versions, options: row.options,
+        diagnostic: row.version === release.version ? row.diagnostic : undefined, disabled: row.disabled, removed: row.removed,
+        startupMs: row.version === release.version ? row.startupMs ?? release.startupMs : release.startupMs })
+    } else entries.set(row.id, { ...managed, ...row })
+  }
   return [...entries.values()].filter(row => !row.removed)
 }
 

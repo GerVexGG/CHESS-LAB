@@ -10,6 +10,7 @@ import { getEngine, getEngineEntries, useLab } from '../core/store'
 import type { Game, GameConfig, PlayMode, Style } from '../core/types'
 import { Dialog, Field, NumberField, Piece, Toggle, useCorpus } from '../ui/common'
 import { sound } from '../ui/sound'
+import { engineCategory } from './EngineResources'
 
 export const engineName = (id: string) => getEngine(id)?.name ?? (id === 'stockfish' ? 'Stockfish 19' : id === 'maia' ? 'Maia Chess' : id)
 const presetList: [string, Partial<GameConfig>, PlayMode][] = [
@@ -38,11 +39,17 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
   const [fen, setFen] = useState(initialFen === START ? '' : initialFen ?? '')
   const [panel, setPanel] = useState(initialPanel)
   const [query, find] = useState('')
+  const [category, setCategory] = useState('')
   const [preset, namePreset] = useState('')
   const [error, fail] = useState('')
   const patch = <K extends keyof GameConfig>(key: K, value: GameConfig[K]) => set(current => ({ ...current, [key]: value }))
-  const available = (id: string) => entries.some(e => e.id === id && !e.disabled && (e.exe || id === 'stockfish' || id === 'maia'))
-  const options = entries.map(row => <option key={row.id} value={row.id} disabled={!available(row.id)}>{row.name}{available(row.id) ? '' : ' · не подключён'}</option>)
+  const available = (id: string) => entries.some(e => e.id === id && !e.disabled && (e.exe || id === 'stockfish' || id === 'maia') &&
+    (!e.managed || !e.diagnostic?.error && (e.qualified || e.diagnostic?.moves?.length)))
+  const candidates = entries.filter(row => !category || row.category === category || category === 'Lightweight' && row.category === 'Classic'
+    || category === 'favorite' && row.favorite)
+  const options = [...entries].filter(row => candidates.includes(row) || [config.engine, config.blackEngine].includes(row.id))
+    .sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))).map(row =>
+      <option key={row.id} value={row.id} disabled={!available(row.id)}>{row.name}{row.favorite ? ' ★' : ''}{available(row.id) ? '' : ' · недоступен'}</option>)
   const entry = entries.find(row => row.id === config.engine)
   const capabilities = entry?.diagnostic?.identity?.options
   const humanModel = entry?.adapter === 'maia' || entry?.adapter === 'maia3'
@@ -98,6 +105,18 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
           <option value="versus">Вы против движка</option><option value="manual">За обе стороны вручную</option><option value="engines">Движок против движка</option>
         </select></Field>
         {mode !== 'manual' && <>
+          <div className="row wrap">
+            <Field label="Категория соперника"><select value={category} onChange={e => setCategory(e.target.value)}>
+              <option value="">Все категории</option><option value="favorite">Избранные</option>
+              {[...new Set(['Lightweight', ...entries.flatMap(row => row.category ? [row.category] : [])])].map(key =>
+                <option key={key} value={key}>{engineCategory(key)}</option>)}
+            </select></Field>
+            <button className="secondary" disabled={!candidates.some(row => available(row.id))} onClick={() => {
+              const eligible = candidates.filter(row => available(row.id))
+              const next = eligible[Math.floor(Math.random() * eligible.length)]
+              if (next) set({ ...config, engine: next.id, nativeOptions: undefined, blackNativeOptions: config.blackEngine ? config.blackNativeOptions : undefined })
+            }}><Shuffle size={15} /> Случайный соперник</button>
+          </div>
           <div className="form-grid">
             <Field label={mode === 'engines' ? 'Движок за белых' : 'Шахматный движок'}><select value={config.engine} onChange={e =>
               set({ ...config, engine: e.target.value, nativeOptions: undefined, blackNativeOptions: config.blackEngine ? config.blackNativeOptions : undefined })}>{options}</select></Field>
@@ -109,8 +128,8 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
                 policy: profile === 'Максимальная сила' ? 'strong' : 'balanced', diversity: config.diversity ?? 40 })
             }}>{Object.keys(profiles).map(name => <option key={name}>{name}</option>)}</select></Field>
           </div>
-          {capabilities && !humanModel && !capabilities.some(o => /^(UCI_Elo|Skill Level)$/i.test(o.name)) ?
-            <p className="muted small">Движок не объявляет настройку Elo. Доступны время и глубина поиска.</p> :
+          {!humanModel && config.engine !== 'stockfish' && !capabilities?.some(o => /^(UCI_Elo|Skill Level)$/i.test(o.name)) ?
+            <p className="muted small">Сила не калибрована. Доступны время и глубина поиска.</p> :
             <NumberField label={config.engine === 'maia' ? 'Модель Maia · 1100–1900' : 'Целевая сила Elo'} value={config.elo}
               min={config.engine === 'maia' ? 1100 : 800} max={config.engine === 'maia' ? 1900 : 3500} step={config.engine === 'maia' ? 200 : 50}
               onChange={v => set({ ...config, elo: v, max: false, policy: config.policy === 'strong' ? 'balanced' : config.policy })} />}

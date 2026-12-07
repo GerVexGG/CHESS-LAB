@@ -11,6 +11,7 @@ import { evaluate, openingName, reviewGame } from '../core/study'
 import type { AnalysisBranch, AnalysisDocument, EngineResult, Review } from '../core/types'
 import { Board, BoardNav, Dialog, Empty, EvaluationRail, Field, NumberField, PageHeader, Toggle, useCorpus, useFlip, useHotkey } from '../ui/common'
 import { SplitGrip } from '../ui/SplitGrip'
+import { CoachButton } from './AiCoach'
 
 export function AnalysisPage({ playFrom }: { playFrom: (fen: string) => void }) {
   const input = useLab(state => state.analysis)
@@ -161,6 +162,8 @@ function Analysis({ id, input, playFrom }: { id: string; input: AnalysisDocument
       </div>
       <SplitGrip />
       <div className="panel stack analysis-inspector">
+        <CoachButton context={{ scope: id + ':' + branch, label: 'Анализ · ' + (opening ? openingName(opening) : 'позиция'),
+          start, moves: sequence, ply: at, gameId: input?.gameId, openingId: opening?.id }} text="Объяснить с ИИ" />
         <div className="workspace-tabs" role="tablist" aria-label="Инструменты анализа">
           {[['lines', 'Варианты'], ['position', 'Позиция'], ['report', 'Отчёт']].map(([key, label]) =>
             <button role="tab" key={key} aria-selected={panel === key} onClick={() => setPanel(key)}>{label}</button>)}</div>

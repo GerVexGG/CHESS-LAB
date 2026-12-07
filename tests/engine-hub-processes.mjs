@@ -9,12 +9,12 @@ const invoke = (command, args = {}) => page.evaluate(({ command, args }) => wind
 const position = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 const make = (entry, timeMs = 9000) => ({
   entry, channel: 'diagnostic', token: crypto.randomUUID(), engine: entry.id,
-  fen: position, moves: [], depth: 35, timeMs, multiPv: 1, threads: 1, hash: 32, priority: 1,
+  fen: position, moves: [], depth: 35, timeMs, multiPv: 1, threads: 1, hash: 32, priority: 1, idleSeconds: 0,
 })
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 const result = {}
 try {
-  for (const engine of await invoke('engine_inventory')) {
+  for (const engine of (await invoke('engine_inventory')).filter(row => !row.managed)) {
     if (engine.disabled || !engine.exe && !['stockfish','maia'].includes(engine.id)) continue
     const request = make(engine)
     const running = invoke('search_engine', { request }).then(value => ({ value }), error => ({ error: String(error) }))

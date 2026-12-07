@@ -63,7 +63,7 @@ export function moveReasons(board: Chess, uci: string) {
   if (child.inCheck()) lines.push(child.isCheckmate() ? 'Ход ставит мат.' : 'Ход даёт шах. Соперник обязан защитить короля.')
   if (centerGained.length) lines.push('Появляется контроль над полями ' + centerGained.join(', ') + '.')
   if (after.pressure.length < before.pressure.length) lines.push('Вокруг своего короля становится меньше атакованных клеток.')
-  const resolved = before.hanging.filter(piece => !after.hanging.some(row => row.square === piece.square))
+  const resolved = before.hanging.filter(piece => !after.hanging.some(row => row.square === (piece.square === move.from ? move.to : piece.square)))
   if (resolved.length) lines.push('Снимает непосредственную угрозу на ' + resolved.map(piece => piece.square).join(', ') + '.')
   const opponent = side === 'w' ? next.black : next.white
   const previousOpponent = side === 'w' ? old.black : old.white

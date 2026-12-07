@@ -1,0 +1,674 @@
+{
+  "arasan": {
+    "sha256": "cca0e46c7a1d18d4fe407827d96da2f02753e29ac62dc6748a6fbf83ca7985e0",
+    "name": "Arasan 26.1",
+    "moves": [
+      "e2e4",
+      "d4d5",
+      "e5c7"
+    ],
+    "options": [
+      "Hash",
+      "Ponder",
+      "Contempt",
+      "Use tablebases",
+      "SyzygyPath",
+      "SyzygyUse50MoveRule",
+      "SyzygyProbeDepth",
+      "MultiPV",
+      "OwnBook",
+      "BookPath",
+      "Book variety",
+      "Threads",
+      "Position learning",
+      "Learning file",
+      "UCI_LimitStrength",
+      "UCI_Elo",
+      "NNUE file",
+      "Move overhead"
+    ],
+    "startupMs": 248
+  },
+  "rubichess": {
+    "sha256": "40221431843fcb42b54dce3e0bdded952ad5902c2c412e0dfe71bbf561328ad9",
+    "name": "RubiChess 20240817 (avx2)",
+    "moves": [
+      "c2c4",
+      "e2h5",
+      "d4d5"
+    ],
+    "options": [
+      "Allow Large Pages",
+      "BookBestMove",
+      "BookDepth",
+      "BookFile",
+      "Clear Hash",
+      "Contempt",
+      "ContemptRatio",
+      "Hash",
+      "LimitNps",
+      "LogFile",
+      "Move_Overhead",
+      "MultiPV",
+      "NNUENetpath",
+      "Ponder",
+      "Syzygy50MoveRule",
+      "SyzygyPath",
+      "SyzygyProbeLimit",
+      "Threads",
+      "UCI_Chess960",
+      "UCI_RatingAdv",
+      "Use_NNUE"
+    ],
+    "startupMs": 321
+  },
+  "koivisto": {
+    "sha256": "9fcea126ed7dc882718bd22804d6c1227377009cd24fb983a1694a6d625e443e",
+    "name": "Koivisto 9.0",
+    "moves": [
+      "e2e4",
+      "e2g4",
+      "e5h8"
+    ],
+    "options": [
+      "Hash",
+      "Threads",
+      "OwnBook",
+      "BookPath",
+      "SyzygyPath",
+      "MoveOverhead",
+      "MoveOverheadType"
+    ],
+    "startupMs": 52
+  },
+  "seer": {
+    "sha256": "659a6a6b6c57e1ef19049ebed25dcff6d014b0d88a5faa78293e65b7f9990560",
+    "name": "Seer 2.9.0",
+    "moves": [
+      "e2e4",
+      "e2e5",
+      "e5c7"
+    ],
+    "options": [
+      "QuantizedWeights",
+      "Weights",
+      "Hash",
+      "Threads",
+      "Ponder",
+      "SyzygyPath"
+    ],
+    "startupMs": 521
+  },
+  "weiss": {
+    "sha256": "5bc2262139ae0712b8589c95b0cd343d536cf22a9a6ca4ab98e73c03ce8f0eed",
+    "name": "Weiss 2.0",
+    "moves": [
+      "d2d4",
+      "d4e5",
+      "e5e6"
+    ],
+    "options": [
+      "Hash",
+      "Threads",
+      "SyzygyPath",
+      "MultiPV",
+      "UCI_Chess960",
+      "NoobBook",
+      "NoobBookLimit",
+      "OnlineSyzygy"
+    ],
+    "startupMs": 47
+  },
+  "laser": {
+    "sha256": "7afe3bbbd42e0afb88a1d7a8aafc0e7ee94f0f871ad9613a7a2f05779a0a54d6",
+    "name": "Laser 1.7",
+    "moves": [
+      "e2e4",
+      "e2e7",
+      "e5c7"
+    ],
+    "options": [
+      "Threads",
+      "Hash",
+      "Ponder",
+      "MultiPV",
+      "BufferTime",
+      "SyzygyPath",
+      "ScaleMaterial",
+      "ScaleKingSafety"
+    ],
+    "startupMs": 86
+  },
+  "demolito": {
+    "sha256": "c89dc80e1b24a596b8a3ca768b699c70609a25e87e816a8827021c4914f51434",
+    "name": "Demolito 2021-10-04",
+    "moves": [
+      "d2d4",
+      "e2e4",
+      "d4e4"
+    ],
+    "options": [
+      "Contempt",
+      "Hash",
+      "Ponder",
+      "Level",
+      "Threads",
+      "Time Buffer",
+      "UCI_Chess960"
+    ],
+    "startupMs": 33
+  },
+  "zahak": {
+    "sha256": "c5a4b3513850573a622616d2adbef654672cd6fed062602b9f49ada4b4bc00d5",
+    "name": "Zahak 10.0",
+    "moves": [
+      "d2d4",
+      "e2e5",
+      "d4c5"
+    ],
+    "options": [
+      "Ponder",
+      "Hash",
+      "OwnBook",
+      "Threads",
+      "EvalFile",
+      "BookFile",
+      "SyzygyPath",
+      "SyzygyProbeDepth",
+      "MultiPV",
+      "Skill Level",
+      "MoveOverhead"
+    ],
+    "startupMs": 45
+  },
+  "igel": {
+    "sha256": "7b172d482deb8fd1a801769f494a2a040888a94ca6d1201f5865ef3a5f4eb67b",
+    "name": "Igel 3.9.0 64 BMI2 AVX2",
+    "moves": [
+      "e2e4",
+      "d4c4",
+      "e5e1"
+    ],
+    "options": [
+      "Hash",
+      "Threads",
+      "NumaPolicy",
+      "SyzygyPath",
+      "SyzygyProbeDepth",
+      "Ponder",
+      "Skill",
+      "UCI_Chess960"
+    ],
+    "startupMs": 134
+  },
+  "winter": {
+    "sha256": "924c3b5c312f8668976ffd5ab3c577209c2b751e3f817352ba0bf2c2b22606c8",
+    "name": "Winter 5.0 AVX2 JA",
+    "moves": [
+      "e2e4",
+      "e2f3",
+      "d4d3"
+    ],
+    "options": [
+      "Hash",
+      "Threads",
+      "Contempt",
+      "Armageddon",
+      "UCI_ShowWDL",
+      "UCI_Chess960"
+    ],
+    "startupMs": 195
+  },
+  "patricia": {
+    "sha256": "86390f3bd328eb6d2de6e3ad07d139f719cad5187df8d6cb52f84815244ab2fb",
+    "name": "Patricia 5.1",
+    "moves": [
+      "e2e4",
+      "d4d5",
+      "e5c7"
+    ],
+    "options": [
+      "Hash",
+      "Threads",
+      "SyzygyPath",
+      "MultiPV",
+      "Skill_Level",
+      "Move_Overhead",
+      "UCI_Chess960"
+    ],
+    "startupMs": 41
+  },
+  "halogen": {
+    "sha256": "e780f98732d0161381406b51fc5446c237753b2615b86a88eb7c5ed2c2691d99",
+    "name": "Halogen 16.0.0",
+    "moves": [
+      "e2e4",
+      "e2e5",
+      "d4d5"
+    ],
+    "options": [
+      "Clear Hash",
+      "UCI_Chess960",
+      "Hash",
+      "Threads",
+      "MultiPV",
+      "SyzygyPath",
+      "OutputLevel"
+    ],
+    "startupMs": 65
+  },
+  "smallbrain": {
+    "sha256": "2d2736d2b3f7da5d189c85d39512ac9f30c9bacde2a845180eb54e3076ecaf6a",
+    "name": "Smallbrain 7",
+    "moves": [
+      "e2e4",
+      "e2f1",
+      "e5b8"
+    ],
+    "options": [
+      "Hash",
+      "EvalFile",
+      "Threads",
+      "SyzygyPath",
+      "UCI_Chess960"
+    ],
+    "startupMs": 38
+  },
+  "rice": {
+    "sha256": "2bc08af4d525849caa048d52b8ba39c27ab4cfd81aa44121fd012cc0e251a56a",
+    "name": "Rice",
+    "moves": [
+      "b1c3",
+      "d4e5",
+      "d4d5"
+    ],
+    "options": [
+      "Hash",
+      "Threads"
+    ],
+    "startupMs": 56
+  },
+  "stormphrax": {
+    "sha256": "baf96b2a32c338f0bd3daa89f2fb6e7f6d0584e11843e52101d4b83128f8523c",
+    "name": "Stormphrax 8.0.0",
+    "moves": [
+      "d2d4",
+      "d4e5",
+      "e5c7"
+    ],
+    "options": [
+      "Hash",
+      "ClearHash",
+      "Threads",
+      "MultiPV",
+      "Contempt",
+      "UCI_Chess960",
+      "UCI_ShowWDL",
+      "EvalSharpness",
+      "ShowCurrMove",
+      "MoveOverhead",
+      "SoftNodes",
+      "SoftNodeHardLimitMultiplier",
+      "EnableWeirdTCs",
+      "Minimal",
+      "SyzygyPath",
+      "SyzygyProbeDepth",
+      "SyzygyProbeLimit",
+      "SyzygyProbeRootOnly"
+    ],
+    "startupMs": 41
+  },
+  "caissa": {
+    "sha256": "043c0925df8c608d0d87b9e6b1c761240ddd1901ee8cba49e346686b28816b97",
+    "name": "Caissa 2.0 AVX2",
+    "moves": [
+      "d2d4",
+      "d4e5",
+      "e5e6"
+    ],
+    "options": [
+      "Hash",
+      "MultiPV",
+      "MoveOverhead",
+      "Threads",
+      "Ponder",
+      "EvalFile",
+      "EvalRandomization",
+      "SyzygyPath",
+      "SyzygyProbeLimit",
+      "UCI_Chess960",
+      "UCI_ShowWDL",
+      "UseSAN",
+      "ColorConsoleOutput"
+    ],
+    "startupMs": 54
+  },
+  "ct800": {
+    "sha256": "dc0c1f6e49c56898815c5232b0d05db39412428597b66c14fc1b6c7b43d9405c",
+    "name": "CT800 V1.46 64 bit",
+    "moves": [
+      "d2d4",
+      "d4e5",
+      "e5c7"
+    ],
+    "options": [
+      "Hash",
+      "Keep Hash Tables",
+      "Clear Hash",
+      "Book Moves",
+      "OwnBook",
+      "Contempt Value [cps]",
+      "Contempt End [moves]",
+      "Eval Noise [%]",
+      "Move Overhead [ms]",
+      "UCI_Elo",
+      "UCI_LimitStrength",
+      "CPU Speed Throttle",
+      "CPU Speed [%]",
+      "CPU Speed [kNPS]",
+      "Show Current Move",
+      "UCI_EngineAbout"
+    ],
+    "startupMs": 335
+  },
+  "irina": {
+    "sha256": "bbdc3edc3ec833acf4fa8b034d9d67342d32d4cbbfbc700795dc5e7f2f522edf",
+    "name": "Irina 0.24",
+    "moves": [
+      "e2e4",
+      "e2a2",
+      "e5f6"
+    ],
+    "options": [
+      "Hash",
+      "Personality",
+      "Min Time",
+      "Max Time",
+      "OwnBook",
+      "OwnBookFile",
+      "NpsLimit"
+    ],
+    "startupMs": 34
+  },
+  "glaurung": {
+    "sha256": "cb2f924c74555a7701a89d18380af24c2fd1d0a9fa90f924f773c7fdd75218a9",
+    "name": "Glaurung 2.2 JA",
+    "moves": [
+      "e2e3",
+      "d4d5",
+      "e5e6"
+    ],
+    "options": [
+      "Use Search Log",
+      "Search Log Filename",
+      "Book File",
+      "Mobility (Middle Game)",
+      "Mobility (Endgame)",
+      "Pawn Structure (Middle Game)",
+      "Pawn Structure (Endgame)",
+      "Passed Pawns (Middle Game)",
+      "Passed Pawns (Endgame)",
+      "Space",
+      "Aggressiveness",
+      "Cowardice",
+      "King Safety Curve",
+      "King Safety Coefficient",
+      "King Safety X Intercept",
+      "King Safety Max Slope",
+      "King Safety Max Value",
+      "Queen Contact Check Bonus",
+      "Queen Check Bonus",
+      "Rook Check Bonus",
+      "Bishop Check Bonus",
+      "Knight Check Bonus",
+      "Discovered Check Bonus",
+      "Mate Threat Bonus",
+      "Check Extension (PV nodes)",
+      "Check Extension (non-PV nodes)",
+      "Single Reply Extension (PV nodes)",
+      "Single Reply Extension (non-PV nodes)",
+      "Mate Threat Extension (PV nodes)",
+      "Mate Threat Extension (non-PV nodes)",
+      "Pawn Push to 7th Extension (PV nodes)",
+      "Pawn Push to 7th Extension (non-PV nodes)",
+      "Passed Pawn Extension (PV nodes)",
+      "Passed Pawn Extension (non-PV nodes)",
+      "Pawn Endgame Extension (PV nodes)",
+      "Pawn Endgame Extension (non-PV nodes)",
+      "Full Depth Moves (PV nodes)",
+      "Full Depth Moves (non-PV nodes)",
+      "Threat Depth",
+      "Selective Plies",
+      "Futility Pruning (Main Search)",
+      "Futility Pruning (Quiescence Search)",
+      "Futility Margin 0",
+      "Futility Margin 1",
+      "Futility Margin 2",
+      "Maximum Razoring Depth",
+      "Razoring Margin",
+      "Randomness",
+      "Minimum Split Depth",
+      "Maximum Number of Threads per Split Point",
+      "Threads",
+      "Hash",
+      "Clear Hash",
+      "Ponder",
+      "OwnBook",
+      "MultiPV",
+      "UCI_ShowCurrLine",
+      "UCI_Chess960"
+    ],
+    "startupMs": 53
+  },
+  "gambitfruit": {
+    "sha256": "5f90f1815dabd053c784500eeadbf39e73a9bba208409fec596ba78c9aede35b",
+    "name": "Gambit Fruit 1.0 Beta 4bx",
+    "moves": [
+      "b1c3",
+      "d4e5",
+      "e5c7"
+    ],
+    "options": [
+      "Hash",
+      "Search Time",
+      "Search Depth",
+      "Ponder",
+      "OwnBook",
+      "BookFile",
+      "MultiPV",
+      "Bitbase pieces",
+      "NullMove Pruning",
+      "NullMove Reduction",
+      "Verification Search",
+      "Verification Reduction",
+      "History Pruning",
+      "History Threshold",
+      "History Research on Beta",
+      "Rebel Reductions",
+      "Futility Pruning",
+      "Quick Futility eval",
+      "Futility Margin",
+      "Extended Futility Margin",
+      "Delta Pruning",
+      "Delta Margin",
+      "Quiescence Check Plies",
+      "Alt Pawn SQT",
+      "Alt Knight SQT",
+      "Alt Bishop SQT",
+      "Chess Knowledge",
+      "Piece Activity",
+      "Pawn Shelter",
+      "Pawn Storm",
+      "King Attack",
+      "Pawn Structure",
+      "Passed Pawns",
+      "Opening Pawn Value",
+      "Opening Knight Value",
+      "Opening Bishop Value",
+      "Opening Rook Value",
+      "Opening Queen Value",
+      "Endgame Pawn Value",
+      "Endgame Knight Value",
+      "Endgame Bishop Value",
+      "Endgame Rook Value",
+      "Endgame Queen Value",
+      "Bishop Pair Opening",
+      "Bishop Pair Endgame",
+      "Queen Knight combo",
+      "Rook Bishop combo",
+      "Bad Trade Value",
+      "Contempt Factor",
+      "Max NPS1",
+      "Max NPS2",
+      "Max NPS3",
+      "Max NPS4",
+      "Max NPS5"
+    ],
+    "startupMs": 54
+  },
+  "eguzki": {
+    "sha256": "ace8a73edf412a2b9d9e2bc984019112b5b1be547763b9b5218019861dc83fb8",
+    "name": "Eguzki 1.0",
+    "moves": [
+      "e2e4",
+      "e2d1",
+      "e5e1"
+    ],
+    "options": [
+      "Hash",
+      "Clear Hash",
+      "Attack",
+      "Mobility",
+      "PassedPawns",
+      "PawnStructure",
+      "Personality",
+      "UCI_LimitStrength",
+      "UCI_Elo",
+      "OwnBook"
+    ],
+    "startupMs": 32
+  },
+  "discocheck": {
+    "sha256": "ab3bb9c9163125bbc62632f6507ed92e19043724f3b68fc147d3c87b8c2bf51c",
+    "name": "DiscoCheck 5.2.1",
+    "moves": [
+      "b1c3",
+      "e2e5",
+      "e5e6"
+    ],
+    "options": [
+      "Hash",
+      "Clear Hash",
+      "Contempt",
+      "Ponder",
+      "Time Buffer"
+    ],
+    "startupMs": 51
+  },
+  "texel": {
+    "sha256": "03fadf6b297232f0d3408a96b93af46d9e5acfd33f05a10c7e991ae1d6895624",
+    "name": "Texel 1.08",
+    "moves": [
+      "e2e4",
+      "e2e5",
+      "e5e6"
+    ],
+    "options": [
+      "UCI_EngineAbout",
+      "Threads",
+      "Hash",
+      "MultiPV",
+      "Ponder",
+      "UCI_AnalyseMode",
+      "OwnBook",
+      "BookFile",
+      "UseNullMove",
+      "AnalysisAgeHash",
+      "Clear Hash",
+      "Strength",
+      "MaxNPS",
+      "UCI_LimitStrength",
+      "UCI_Elo",
+      "Contempt",
+      "AnalyzeContempt",
+      "AutoContempt",
+      "ContemptFile",
+      "UCI_Opponent",
+      "GaviotaTbPath",
+      "GaviotaTbCache",
+      "SyzygyPath",
+      "MinProbeDepth",
+      "MinProbeDepth6",
+      "MinProbeDepth7",
+      "BufferTime"
+    ],
+    "startupMs": 40
+  },
+  "rocinante": {
+    "sha256": "b5ba7eab67173bf95271204cf9cdc97c9e6705b21f1827a478d46cf8b7e22c32",
+    "name": "Rocinante 2.0 JA",
+    "moves": [
+      "d2d4",
+      "e2a6",
+      "e5c7"
+    ],
+    "options": [
+      "cpus",
+      "threads",
+      "klevel",
+      "mcts_ab",
+      "probedepth"
+    ],
+    "startupMs": 58
+  },
+  "simplex": {
+    "sha256": "8c0e0797196060d580f40f219420184347ac4ee879245f1c0567a298bb9d2da8",
+    "name": "Simplex 0.9.8 JA",
+    "moves": [
+      "b1c3",
+      "d4e5",
+      "e5c7"
+    ],
+    "options": [
+      "Hash",
+      "Clear Hash",
+      "Ponder"
+    ],
+    "startupMs": 80
+  },
+  "umko": {
+    "sha256": "4f494d59d5e7fdd6fcf698f330878073016e982d1aa7ee86ab84e3cffc85493d",
+    "name": "Umko 0.7",
+    "moves": [
+      "d2d4",
+      "d4e5",
+      "e5c7"
+    ],
+    "options": [
+      "Hash",
+      "OwnBook",
+      "Book File",
+      "Bitbases Path",
+      "Bitbases Cache Size",
+      "UCI_EngineAbout"
+    ],
+    "startupMs": 64
+  },
+  "weiss@v1.4": {
+    "sha256": "895d70aaaf945c0abbef0e303f70030cb95a070b46f50913c7fce5390fed9bb6",
+    "name": "Weiss 1.4",
+    "moves": [
+      "e2e4",
+      "d4d5",
+      "e5f5"
+    ],
+    "options": [
+      "Hash",
+      "Threads",
+      "SyzygyPath",
+      "NoobBook",
+      "NoobBookLimit"
+    ],
+    "startupMs": 33
+  }
+}

@@ -1,6 +1,6 @@
 import { Chess, type Color, type Move, type Square } from 'chess.js'
 import { automaticOutcome, fenKey, replay, START } from './chess'
-import { engineSearch, score } from './engine'
+import { engineSearch, score, type Channel } from './engine'
 import type { Attempt, EngineLine, Game, Label, MoveReview, Opening, Puzzle, Review } from './types'
 
 export const themes: Record<string, string> = {
@@ -132,21 +132,22 @@ export function reviewMove(board: Chess, move: Move,
   }
 }
 
-export async function evaluate(fen: string, moves: string[], depth: number, timeMs: number, multiPv = 3, full = false) {
+export async function evaluate(fen: string, moves: string[], depth: number, timeMs: number, multiPv = 3, full = false, channel?: Channel) {
   const board = replay(fen, moves)
   const terminal = automaticOutcome(board)
   if (terminal) return { bestMove: null, lines: [{ depth, pv: [], centipawns: terminal.winner ? null : 0, mate: terminal.winner ? 0 : null }] }
-  return engineSearch(full ? 'full-analysis' : 'analysis', { fen, moves, depth, timeMs, multiPv })
+  return engineSearch(channel ?? (full ? 'full-analysis' : 'analysis'), { fen, moves, depth, timeMs, multiPv })
 }
 
-export async function reviewGame(id: string, fen: string, moves: string[], depth: number, stopped: () => boolean, progress: (n: number) => void): Promise<Review | undefined> {
+export async function reviewGame(id: string, fen: string, moves: string[], depth: number, stopped: () => boolean,
+  progress: (n: number) => void, channel?: Channel): Promise<Review | undefined> {
   const board = replay(fen, moves)
   const history = board.history({ verbose: true })
   const report: MoveReview[] = []
-  let previous = (await evaluate(fen, [], depth, 300, 1, true)).lines[0]
+  let previous = (await evaluate(fen, [], depth, 300, 1, true, channel)).lines[0]
   for (let i = 0; i < history.length && !stopped(); i++) {
     const move = history[i]
-    const after = (await evaluate(fen, moves.slice(0, i + 1), depth, 300, 1, true)).lines[0]
+    const after = (await evaluate(fen, moves.slice(0, i + 1), depth, 300, 1, true, channel)).lines[0]
     if (!previous || !after) throw new Error('Движок не прислал оценку хода ' + (i + 1))
     const current = new Chess(move.after)
     const row = reviewMove(current, move, previous, after, i + 1)

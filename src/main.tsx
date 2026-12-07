@@ -3,6 +3,7 @@ import '@fontsource/ibm-plex-mono/400.css'
 import './ui/style.css'
 import './ui/studio.css'
 import './ui/workspace.css'
+import './ui/coach.css'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -25,6 +26,7 @@ import { Dashboard } from './features/Dashboard'
 import { GamePage } from './features/GamePage'
 import { GameSetup } from './features/GameSetup'
 import { EngineHub } from './features/EngineHub'
+import { AiCoachDrawer, AiCoachPage, currentCoachContext, openCoach, openCoachPage, stopCoach } from './features/AiCoach'
 import { AnalysisPage } from './features/AnalysisPage'
 import { OpeningsPage } from './features/OpeningsPage'
 import { EndgamesPage, TacticsPage } from './features/Training'
@@ -46,6 +48,7 @@ const progressNavigation: [Route, string, string, LucideIcon][] = [
   ['stats', 'Статистика', 'Statistics', BarChart3],
   ['import', 'Импорт', 'Import', Upload], ['compare', 'Сравнение', 'Compare', GitCompare],
   ['engines', 'Движки', 'Engines', Cpu],
+  ['aiCoach', 'ИИ-тренер', 'AI Coach', BrainCircuit],
 ]
 
 function App() {
@@ -91,6 +94,7 @@ function App() {
   const minimize = () => { if (native) void desktop().minimize() }
   const maximize = () => { if (native) void desktop().toggleMaximize() }
   const stop = async () => {
+    stopCoach()
     const state = useLab.getState()
     for (const game of state.games) if (game.anchor !== null) state.updateGame(pause(game))
     stopAllEngines()
@@ -130,13 +134,13 @@ function App() {
   function nav(items: typeof mainNavigation) {
     return items.map(([id, ru, english, Icon]) => <button className={'nav-item ' + (route === id ? 'active' : '')}
       key={id} title={tr(ru, english)} aria-label={tr(ru, english)} aria-current={route === id ? 'page' : undefined}
-      onClick={() => go(id)}><Icon size={18} strokeWidth={1.7} /><span>{tr(ru, english)}</span>{route === id && <ChevronRight size={14} className="nav-arrow" />}</button>)
+      onClick={() => id === 'aiCoach' ? openCoachPage() : go(id)}><Icon size={18} strokeWidth={1.7} /><span>{tr(ru, english)}</span>{route === id && <ChevronRight size={14} className="nav-arrow" />}</button>)
   }
   const pages = {
     home: <Dashboard openSetup={openSetup} />, game: <GamePage openSetup={openSetup} focus={focus} concentrate={() => void concentrate()} />, analysis: <AnalysisPage playFrom={openSetup} />,
     openings: <OpeningsPage playFrom={openSetup} />, tactics: <TacticsPage playFrom={openSetup} />, endgames: <EndgamesPage playFrom={openSetup} />,
     editor: <EditorPage playFrom={openSetup} />, coach: <CoachPage />, history: <HistoryPage />, stats: <StatsPage />, settings: <SettingsPage />,
-    import: <ImportPage playFrom={openSetup} />, compare: <ComparePage playFrom={openSetup} />, engines: <EngineHub />,
+    import: <ImportPage playFrom={openSetup} />, compare: <ComparePage playFrom={openSetup} />, engines: <EngineHub />, aiCoach: <AiCoachPage />,
   }
   return <div className={'app theme-' + theme + ' backdrop-' + (look.backdrop ?? 'gradient') + (config.pinnedPanels ? '' : ' panels-unpinned') + (config.sidebar ? '' : ' rail') + (look.compact ? ' compact' : '') + (focus ? ' concentration' : '') + (!duration ? ' reduced' : '')}
     style={{
@@ -184,12 +188,21 @@ function App() {
     {setup !== false && <GameSetup initialFen={setup} close={() => setSetup(false)} />}
     {opponent && <GameSetup initialPanel={opponent.panel} editing={opponent.branch ? undefined : opponent.game}
       branch={opponent.branch ? opponent.game : undefined} close={() => setOpponent(undefined)} />}
+    <AiCoachDrawer />
     {commands && <Commands close={() => showCommands(false)} commands={[
       { label: 'Новая партия', run: () => openSetup(), icon: Plus, section: 'Действие' },
       { label: 'Импорт FEN / PGN', run: () => go('import'), icon: Upload, section: 'Действие' },
       { label: 'Полноэкранный режим', run: full, icon: Maximize, section: 'Окно' },
       { label: 'Открыть менеджер движков', run: () => go('engines'), icon: Cpu, section: 'Действие' },
       { label: 'Остановить вычисления', run: stopCalculations, icon: Power, section: 'Действие' },
+      ...([['Спросить ИИ-тренера',''],['Объяснить текущую позицию','Объясни текущую позицию'],
+        ['Объяснить последний ход','Объясни последний ход'],['Найти угрозы','Какие здесь угрозы?'],
+        ['Сравнить ходы','Сравни доступные продолжения'],['Разобрать партию','Разбери партию: итог и ключевые моменты'],
+        ['Объяснить дебют','Объясни идеи выбранного дебюта'],['Найти мои слабые стороны','Какие ошибки я повторяю?']] as const).map(([label,prompt]) =>
+        ({ label, run: () => openCoach(currentCoachContext(), prompt, route), icon: BrainCircuit, section: 'ИИ-тренер' })),
+      { label: 'Остановить генерацию', run: stopCoach, icon: Power, section: 'ИИ-тренер' },
+      { label: 'Сменить языковую модель', run: () => { useLab.setState({ enginePane: 'llm' }); go('engines') }, icon: Cpu, section: 'ИИ-тренер' },
+      { label: 'Выгрузить модель', run: () => { useLab.setState({ enginePane: 'llm', unloadModelPrompt: true }); go('engines') }, icon: Cpu, section: 'ИИ-тренер' },
       ...(activeGame && !activeGame.outcome ? [
         { label: 'Сменить движок', run: () => changeOpponent('engine'), icon: Cpu, section: 'Партия' },
         { label: 'Настроить соперника', run: () => changeOpponent('engine'), icon: Settings, section: 'Партия' },
@@ -206,7 +219,7 @@ function App() {
       { label: 'Справка', run: () => setHelp(true), icon: CircleHelp, section: 'Раздел' },
     ]} />}
     {help && <Dialog title={tr('О CHESS LAB', 'About CHESS LAB')} close={() => setHelp(false)}><div className="modal-body stack">
-      <div className="help-brand"><img src="/brand/mark.svg" alt="" /><div><strong>CHESS LAB 1.3.0-dev</strong><p className="muted">{tr('Шахматная студия', 'Chess studio')}</p></div></div>
+      <div className="help-brand"><img src="/brand/mark.svg" alt="" /><div><strong>CHESS LAB 1.4.0-dev</strong><p className="muted">{tr('Шахматная студия', 'Chess studio')}</p></div></div>
       <div className="tag">{activeEngineCount}/2 {tr('движка доступны', 'engines available')}</div>
       <button className="secondary" onClick={() => { setHelp(false); go('import') }}>{tr('Импорт FEN / PGN', 'Import FEN / PGN')}</button>
       <div className="help-keys"><kbd>Ctrl K</kbd> Команды <kbd>F11</kbd> Экран <kbd>F</kbd> Перевернуть доску</div>
