@@ -73,6 +73,8 @@ async function start({ engine, delay = 0, mode = 'versus' }) {
       await dialog().getByRole('button', { name: 'Обычный соперник', exact: true }).click()
       await dialog().getByLabel('Подбор соперника').selectOption('manual')
       await dialog().getByLabel('Шахматный движок').selectOption(engine)
+      // This fixture asserts an exact UCI line, so use the engine's own move selection.
+      await dialog().getByLabel('Сложность', { exact: true }).selectOption('max')
     } else {
       await dialog().getByLabel('Движок за белых').selectOption(engine)
       await dialog().getByLabel('Движок за чёрных').selectOption(engine)

@@ -32,8 +32,7 @@ export function TrainingCenter({ playFrom }: { playFrom: (fen: string) => void }
   const navigate = (next: Section) => { requestRepeat(0); setSection(next) }
   const state = useLab()
   const { data: puzzles } = useCorpus('puzzles')
-  const { data: openings } = useCorpus('openings')
-  const catalog = useMemo(() => [...openings, ...state.customOpenings], [openings, state.customOpenings])
+  const { data: catalog } = useCorpus('openings')
 
   const skills = useMemo(() => computeSkills({
     games: state.games, reviews: state.reviews, attempts: state.attempts,

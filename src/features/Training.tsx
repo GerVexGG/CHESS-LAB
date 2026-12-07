@@ -251,7 +251,7 @@ function Endgame({ lesson, playFrom }: { lesson: typeof endgameLessons[number]; 
       if (active && result.bestMove) update(result.bestMove)
       else if (active) fail('Движок не вернул ответ.')
     }).catch(err => { if (active) fail(String(err)) })
-    return () => { active = false; stopEngine('game') }
+    return () => { active = false; stopEngine('practice') }
   }, [moves, opponent, ended, stockfish, retry])
   return <div className="workspace endgame-workspace">
     <div className="board-column"><Board fen={viewed.fen()} flip={flip} last={moves[(cursor ?? moves.length) - 1]} canMove={stockfish && !ended && !opponent && cursor == null} playMove={update}
