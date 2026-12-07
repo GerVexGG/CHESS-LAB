@@ -41,7 +41,12 @@ export function currentCoachContext() {
 }
 
 export function gameContext(game: Game, ply = game.viewPly ?? game.plies.length): CoachContext {
-  return { scope: game.id, label: game.title ?? 'Игровая партия', gameId: game.id, start: game.fen, moves: game.plies.map(row => row.uci), ply }
+  const identity = game.config.opponent
+  const hidden = identity?.concealed && !game.opponentRevealed && !game.outcome
+  return { scope: game.id, label: game.title ?? 'Игровая партия', gameId: game.id, start: game.fen, moves: game.plies.map(row => row.uci), ply,
+    opponent: hidden ? undefined : { name: identity?.name ?? game.config.engineName ?? game.config.engine, engine: game.config.engine,
+      profile: game.config.profile, modelRating: game.config.elo, book: ply === game.plies.length ? game.bookState?.name : undefined,
+      decision: game.plies[ply - 1]?.decision } }
 }
 
 export function openCoach(context = currentCoachContext(), prompt = '', from?: string) {
@@ -223,7 +228,9 @@ function CoachWorkspace({ context, standalone = false }: { context: CoachContext
           <div className="coach-candidates">{message.answer.candidates.map(line => <button className="coach-line" key={line.id}
             onClick={() => setPreview({ context: message.context, line, squares: [...message.answer!.squares, ...(message.answer!.figures ?? [])], arrows: message.answer!.arrows })}>
             <strong>{line.san[0]}</strong><span>{line.score ?? 'Упражнение'}{line.loss != null ? ' · потеря ' + line.loss + ' сп.' : ''}</span>
-            {line.maiaRank != null && <small>Maia №{line.maiaRank} · {line.maiaRank <= 3 ? 'частый кандидат модели' : 'менее очевиден для модели'}</small>}
+            {line.maiaRank != null && <small>Maia №{line.maiaRank}{line.maiaProbability == null ? '' : ' · ' +
+              (line.maiaProbability * 100).toFixed(1) + '% по модели'} · {line.naturalness ?? 'ранг модели'}
+              {line.styleFit == null ? '' : ' · характер ' + line.styleFit}</small>}
             <ChevronRight size={14} /></button>)}</div>
           {message.answer.candidates.length > 1 && <button className="text-button" onClick={() => setComparing({ context: message.context, lines: message.answer!.candidates })}>Сравнить продолжения</button>}
           {message.answer.facts.length > 0 && <details className="coach-facts"><summary>Источники · {message.answer.facts.length}</summary>
@@ -294,7 +301,7 @@ function CoachPreview({ context, line, squares, arrows, close }: {
       current.notify('Позиция изменилась или у партии есть отменённые ходы. Создайте ветку.', 'error')
       return
     }
-    const next = moveGame(game, line.uci[0], Date.now(), game.manualTurn ? 'override' : 'player')
+    const next = moveGame(game, line.uci[0], Date.now(), game.manualTurn || game.manualBoth ? 'override' : 'player')
     if (next.plies.length === game.plies.length + 1) current.updateGame(next)
     close()
   }

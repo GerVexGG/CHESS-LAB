@@ -4,8 +4,9 @@ import './ui/style.css'
 import './ui/studio.css'
 import './ui/workspace.css'
 import './ui/coach.css'
+import './ui/opponents.css'
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useShallow } from 'zustand/react/shallow'
 import { isTauri } from '@tauri-apps/api/core'
@@ -13,7 +14,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   Activity, BarChart3, BookOpen, BrainCircuit, ChevronRight, CircleHelp, Crosshair, GitCompare,
   Flag, FolderClock, LayoutGrid, Maximize, Minus, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Square, Upload,
-  Cpu, GitBranch, Power, Swords, Wrench, X, type LucideIcon,
+  Cpu, FlaskConical, GitBranch, Power, Swords, Wrench, X, type LucideIcon,
 } from 'lucide-react'
 import { flush, loadWorkspace, useLab } from './core/store'
 import { pause } from './core/game'
@@ -25,7 +26,6 @@ import { Dialog, en, IconButton, useHotkey } from './ui/common'
 import { Dashboard } from './features/Dashboard'
 import { GamePage } from './features/GamePage'
 import { GameSetup } from './features/GameSetup'
-import { EngineHub } from './features/EngineHub'
 import { AiCoachDrawer, AiCoachPage, currentCoachContext, openCoach, openCoachPage, stopCoach } from './features/AiCoach'
 import { AnalysisPage } from './features/AnalysisPage'
 import { OpeningsPage } from './features/OpeningsPage'
@@ -37,6 +37,9 @@ import { Commands } from './ui/Commands'
 import { DeskTabs } from './ui/DeskTabs'
 import { ImportPage } from './features/ImportPage'
 import { ComparePage } from './features/ComparePage'
+import { cancelCalibration, pauseTournaments } from './core/opponent-lab'
+const OpponentLab = lazy(() => import('./features/OpponentLab').then(module => ({ default: module.OpponentLab })))
+const EngineHub = lazy(() => import('./features/EngineHub').then(module => ({ default: module.EngineHub })))
 
 const mainNavigation: [Route, string, string, LucideIcon][] = [
   ['home', 'Обзор', 'Overview', LayoutGrid], ['game', 'Играть', 'Play', Swords], ['analysis', 'Анализ', 'Analysis', Activity],
@@ -48,6 +51,7 @@ const progressNavigation: [Route, string, string, LucideIcon][] = [
   ['stats', 'Статистика', 'Statistics', BarChart3],
   ['import', 'Импорт', 'Import', Upload], ['compare', 'Сравнение', 'Compare', GitCompare],
   ['engines', 'Движки', 'Engines', Cpu],
+  ['opponents', 'Соперники', 'Opponents', FlaskConical],
   ['aiCoach', 'ИИ-тренер', 'AI Coach', BrainCircuit],
 ]
 
@@ -72,6 +76,7 @@ function App() {
   const activeGame = useLab(state => state.games.find(row => row.id === state.active))
   function changeOpponent(panel: string, branch = false) {
     if (!activeGame || activeGame.outcome && !branch) return
+    if (activeGame.config.opponent?.concealed && !activeGame.opponentRevealed && !activeGame.outcome) return
     setOpponent({ game: branch ? forkGame(activeGame, activeGame.viewPly ?? activeGame.plies.length, 'Ветка · новый соперник') : activeGame, panel, branch })
   }
   const activeEngineCount = engines.filter(Boolean).length
@@ -95,6 +100,8 @@ function App() {
   const maximize = () => { if (native) void desktop().toggleMaximize() }
   const stop = async () => {
     stopCoach()
+    pauseTournaments()
+    cancelCalibration()
     const state = useLab.getState()
     for (const game of state.games) if (game.anchor !== null) state.updateGame(pause(game))
     stopAllEngines()
@@ -140,7 +147,9 @@ function App() {
     home: <Dashboard openSetup={openSetup} />, game: <GamePage openSetup={openSetup} focus={focus} concentrate={() => void concentrate()} />, analysis: <AnalysisPage playFrom={openSetup} />,
     openings: <OpeningsPage playFrom={openSetup} />, tactics: <TacticsPage playFrom={openSetup} />, endgames: <EndgamesPage playFrom={openSetup} />,
     editor: <EditorPage playFrom={openSetup} />, coach: <CoachPage />, history: <HistoryPage />, stats: <StatsPage />, settings: <SettingsPage />,
-    import: <ImportPage playFrom={openSetup} />, compare: <ComparePage playFrom={openSetup} />, engines: <EngineHub />, aiCoach: <AiCoachPage />,
+    import: <ImportPage playFrom={openSetup} />, compare: <ComparePage playFrom={openSetup} />, aiCoach: <AiCoachPage />,
+    engines: <Suspense fallback={<div className="skeleton" role="status" aria-label="Загружаем библиотеку движков" />}><EngineHub /></Suspense>,
+    opponents: <Suspense fallback={<div className="skeleton" role="status" aria-label="Загружаем лабораторию" />}><OpponentLab /></Suspense>,
   }
   return <div className={'app theme-' + theme + ' backdrop-' + (look.backdrop ?? 'gradient') + (config.pinnedPanels ? '' : ' panels-unpinned') + (config.sidebar ? '' : ' rail') + (look.compact ? ' compact' : '') + (focus ? ' concentration' : '') + (!duration ? ' reduced' : '')}
     style={{
@@ -194,7 +203,8 @@ function App() {
       { label: 'Импорт FEN / PGN', run: () => go('import'), icon: Upload, section: 'Действие' },
       { label: 'Полноэкранный режим', run: full, icon: Maximize, section: 'Окно' },
       { label: 'Открыть менеджер движков', run: () => go('engines'), icon: Cpu, section: 'Действие' },
-      { label: 'Остановить вычисления', run: stopCalculations, icon: Power, section: 'Действие' },
+      { label: 'Остановить вычисления', run: () => { pauseTournaments(); cancelCalibration(); stopCalculations() }, icon: Power, section: 'Действие' },
+      { label: 'Создать соперника по партиям', run: () => { useLab.setState({ opponentPane: 'imitation' }); go('opponents') }, icon: FlaskConical, section: 'Действие' },
       ...([['Спросить ИИ-тренера',''],['Объяснить текущую позицию','Объясни текущую позицию'],
         ['Объяснить последний ход','Объясни последний ход'],['Найти угрозы','Какие здесь угрозы?'],
         ['Сравнить ходы','Сравни доступные продолжения'],['Разобрать партию','Разбери партию: итог и ключевые моменты'],

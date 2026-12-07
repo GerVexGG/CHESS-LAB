@@ -35,7 +35,9 @@ export function smartAnswer(packet: FactPacket, mode: CoachMode, question: strin
   const structure = /пеш|пространств|структур|вертикал/i.test(question)
   const personal = /мне |мои |я повторяю|слабые/i.test(question)
   const opening = mode === 'opening' || /дебют|ECO/i.test(question)
+  const opponent = /соперник|компьютер|maia|естеств|характер|движок/i.test(question)
   const chosen = mode === 'review' ? select(/^(game-result|review|opening$)/) :
+    opponent ? select(/^(opponent|human|opening|last)/) :
     last ? select(/^(last|review|material)/) : threats ? select(/^(turn|pressure|king|pins|fork|exchanges)/) :
     structure ? select(/^(pawns|space|files|material)/) : personal ? select(/^(player|tool)/) :
     opening ? select(/^(opening|center|pawns)/) : select(/^(compare|turn|phase|material|center|development|king)/)
@@ -54,6 +56,7 @@ export function smartAnswer(packet: FactPacket, mode: CoachMode, question: strin
     explanation += '\n\nДля разбора повторяющихся ошибок сначала разберите хотя бы одну свою партию.'
   }
   if (opening && !chosen.some(row => row.id === 'opening')) explanation += '\n\nЛокальный каталог не определил дебют для этой позиции.'
+  if (opponent && !chosen.some(row => row.id === 'opponent-choice')) explanation += '\n\nДля этого хода нет записи о выборе соперника.'
   if (last && !chosen.some(row => row.id === 'last')) explanation += '\n\nУ выбранной позиции нет предыдущего хода.'
   const facts = chosen.length ? chosen.slice(0, 10) : base.facts
   return { ...base, provider: 'smart', explanation: explanation.trim() || base.explanation,

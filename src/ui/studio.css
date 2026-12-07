@@ -126,7 +126,7 @@ button.selected,[aria-pressed=true],.moves-grid button:hover { color:var(--text)
 .toggle input::after { transition:transform var(--fast) ease; }
 .modal-backdrop { background:#03060caa; backdrop-filter:blur(var(--blur)); animation:fade-in var(--fast) ease-out; }
 .modal { border-radius:16px; border-color:var(--line); box-shadow:0 35px 120px #000a; max-height:90dvh; animation:modal-in var(--entry) ease-out; color:var(--text); }
-.modal:has(.setup-body) { width:min(100%,790px); display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden; }
+.modal:has(.setup-body) { width:min(100%,790px); display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; overflow:hidden; }
 .setup-body { overflow:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
 .setup-footer { display:flex; gap:12px; align-items:center; justify-content:flex-end; padding:10px 17px; border-top:1px solid var(--line); background:var(--panel-soft); }
 .setup-footer > div { margin-right:auto; }.setup-footer small { display:block; color:var(--muted); }.setup-footer .primary { flex-shrink:0; }

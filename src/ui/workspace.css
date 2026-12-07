@@ -55,11 +55,11 @@ main:is(.page-tactics,.page-endgames,.page-openings) > .segmented { margin-botto
 .board-column > .player-line { flex:none; }
 .board-column > .board-with-rail { width:min(100%,calc(max(108px,100cqh - var(--reserve) * max(1,var(--zoom))) * min(1,var(--board-scale)) + 42px)); flex:none; }
 .board-column > .board-with-rail .board-shell { width:100%; }
-.duel-board { --reserve:calc(151px + 120px * max(0,var(--zoom) - 1)); align-self:stretch; width:100%; }
+.duel-board { --reserve:calc(168px + var(--control-height,120px) + 120px * max(0,var(--zoom) - 1)); align-self:stretch; width:100%; overflow:auto; }
 .duel-board .duel-player,.duel-board .board-nav,.duel-board .game-tools {
   width:min(calc(100% - 42px),calc(max(108px,100cqh - var(--reserve) * max(1,var(--zoom))) * min(1,var(--board-scale)))) !important;
 }
-.workspace-solo .duel-board,.concentration .duel-board { --reserve:calc(187px + 120px * max(0,var(--zoom) - 1)); }
+.workspace-solo .duel-board,.concentration .duel-board { --reserve:calc(211px + var(--control-height,120px) + 120px * max(0,var(--zoom) - 1)); }
 .tactics-workspace .board-column { --reserve:100px; }
 .editor-board { --reserve:99px; }
 .opening-content { display:grid; height:100%; min-height:0; min-width:0; overflow:hidden; }
@@ -129,4 +129,14 @@ main:is(.page-tactics,.page-endgames,.page-openings) > .segmented { margin-botto
 @media (max-height:730px) {
   main:is(.page-game,.page-analysis,.page-openings,.page-tactics,.page-endgames,.page-editor,.page-compare,.page-import) { padding-block:8px 6px; gap:5px; }
   .desk-tabs { height:33px; }.app-strip { height:32px; }.workspace>.panel { padding:10px; }
+}
+.game-history-navigation { width:100%; padding-inline-start:42px; }
+.duel-board .game-history-navigation .board-nav { margin-inline-start:0; width:100% !important; }
+.game-controls { width:100%; padding:8px 0 8px 42px; gap:8px; }
+.game-controls button { font-size:.8rem; min-height:32px; padding:5px 8px; text-align:left; }
+.strength-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:8px; }
+.strength-card { gap:4px; padding:9px; min-width:0; }
+.strength-card button { align-self:flex-start; }
+@media (max-width:700px) {
+  .game-history-navigation, .game-controls { padding-inline-start:0; }
 }

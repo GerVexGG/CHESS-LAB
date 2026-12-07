@@ -1,0 +1,252 @@
+[
+  {
+    "eco": "A00",
+    "name": "Grob Opening: Grob Gambit, Fritz Gambit, Romford Countergambit",
+    "fen": "q3kbnr/p1pnpppp/8/8/2Pp2b1/8/PP1PPP1P/RNBQK1NR w KQk - 0 6"
+  },
+  {
+    "eco": "B00",
+    "name": "Owen Defense: Matovinsky Gambit",
+    "fen": "rn1qkbnr/p1ppp2p/1p4p1/5P1Q/3P4/3B4/PPP2PbP/RNB1K1NR w KQkq - 0 6"
+  },
+  {
+    "eco": "C00",
+    "name": "French Defense: St. George Defense, Traditional Line",
+    "fen": "rn1qkb1r/1b1p1ppp/p3pn2/1pp5/3PP3/2PB1N2/PP3PPP/RNBQ1RK1 w kq - 3 7"
+  },
+  {
+    "eco": "D00",
+    "name": "Blackmar-Diemer Gambit Accepted: Bogoljubow Defense",
+    "fen": "rnbqkb1r/ppp1pp1p/5np1/8/3P4/2N2N2/PPP3PP/R1BQKB1R w KQkq - 0 6"
+  },
+  {
+    "eco": "E01",
+    "name": "Catalan Opening: Tarrasch Defense",
+    "fen": "r1bqkb1r/pp3ppp/2n1pn2/2pp4/2PP4/5NP1/PP2PPBP/RNBQK2R w KQkq - 2 6"
+  },
+  {
+    "eco": "A10",
+    "name": "English Opening: King's English Variation, Botvinnik System, Prickly Pawn Pass System",
+    "fen": "rnbq1rk1/1p3pbp/p1pp1np1/4p3/2P1P3/2NP2P1/PP2NPBP/R1BQ1RK1 w - - 0 9"
+  },
+  {
+    "eco": "B13",
+    "name": "Caro-Kann Defense: Panov Attack, Modern Defense",
+    "fen": "r1bqkb1r/pp2pppp/2n2n2/3p4/2PP4/2N5/PP3PPP/R1BQKBNR w KQkq - 3 6"
+  },
+  {
+    "eco": "C10",
+    "name": "French Defense: Rubinstein Variation, Fort Knox Variation",
+    "fen": "rn1qkbnr/ppp2ppp/2b1p3/8/3PN3/5N2/PPP2PPP/R1BQKB1R w KQkq - 3 6"
+  },
+  {
+    "eco": "D11",
+    "name": "Slav Defense: Modern Line",
+    "fen": "rnbqkb1r/pp2pp1p/2p2np1/8/2pP4/5NP1/PP2PPBP/RNBQK2R w KQkq - 0 6"
+  },
+  {
+    "eco": "E10",
+    "name": "Blumenfeld Countergambit Accepted",
+    "fen": "rnbqkb1r/p5pp/4pn2/1Ppp4/8/5N2/PP2PPPP/RNBQKB1R w KQkq - 0 7"
+  },
+  {
+    "eco": "A25",
+    "name": "English Opening: Closed, Taimanov Variation",
+    "fen": "r1bqk2r/pppp1pbp/2n3pn/4p3/2P5/2N3P1/PP1PPPBP/1RBQK1NR w Kkq - 4 6"
+  },
+  {
+    "eco": "B20",
+    "name": "Sicilian Defense: Wing Gambit, Romanian Defense",
+    "fen": "r1b1kbnr/pp3ppp/2n1q3/4p3/1pP5/P4N2/1B1P1PPP/RN1QKB1R w KQkq - 1 8"
+  },
+  {
+    "eco": "C20",
+    "name": "King's Pawn Game: Wayward Queen Attack, Mellon Gambit",
+    "fen": "r1bqkb1r/ppp4p/2n2ppn/3pp3/2B1P3/3P1Q2/PPP1NPPP/RNB1K2R w KQkq - 0 7"
+  },
+  {
+    "eco": "D20",
+    "name": "Queen's Gambit Accepted: Linares Variation",
+    "fen": "rnbqkb1r/p3pppp/5n2/1ppP4/2p1P3/2N5/PP3PPP/R1BQKBNR w KQkq - 0 6"
+  },
+  {
+    "eco": "E20",
+    "name": "Nimzo-Indian Defense: Romanishin Variation, English Hybrid",
+    "fen": "rnbq1rk1/pp3ppp/4p3/3n4/1b1N4/2N3P1/PP2PPBP/R1BQK2R w KQ - 0 9"
+  },
+  {
+    "eco": "A30",
+    "name": "English Opening: Symmetrical Variation, Hedgehog Defense",
+    "fen": "rn1qk2r/pb1pbppp/1p2pn2/2p5/2P5/2N2NP1/PP1PPPBP/R1BQ1RK1 w kq - 4 7"
+  },
+  {
+    "eco": "B30",
+    "name": "Sicilian Defense: Closed, Anti-Sveshnikov Variation, Kharlov-Kramnik Line",
+    "fen": "r1bqk1nr/pp3ppp/2np4/2p1p1b1/2B1P3/2NP4/PPPN1PPP/R1BQK2R w KQkq - 2 7"
+  },
+  {
+    "eco": "C30",
+    "name": "King's Gambit Declined: Classical, Svenonius Variation",
+    "fen": "r2qk2r/ppp2ppp/2np1n2/2b5/2B1Pp2/2NP1Q1P/PPP3P1/R1B1K2R w KQkq - 0 9"
+  },
+  {
+    "eco": "D30",
+    "name": "Queen's Gambit Declined: Semmering Variation",
+    "fen": "r1bqkb1r/pp1n1ppp/4pn2/2pp4/2PP4/3BPN2/PP1N1PPP/R1BQK2R w KQkq - 0 7"
+  },
+  {
+    "eco": "E30",
+    "name": "Nimzo-Indian Defense: Leningrad Variation, Averbakh Gambit",
+    "fen": "rnbqk2r/p2p1pp1/4pn1p/1ppP4/1bP4B/2N5/PP2PPPP/R2QKBNR w KQkq - 0 7"
+  },
+  {
+    "eco": "A40",
+    "name": "Benoni Defense: Franco-Sicilian Hybrid",
+    "fen": "rnbqk2r/pp2npbp/3p2p1/2pP4/4P3/2N2N2/PP3PPP/R1BQKB1R w KQkq - 3 8"
+  },
+  {
+    "eco": "B40",
+    "name": "Sicilian Defense: Alapin Variation, Sherzer Variation",
+    "fen": "r1bqkb1r/pp1p1ppp/2n1p3/2pnP3/3P4/2P2N2/PP3PPP/RNBQKB1R w KQkq - 1 6"
+  },
+  {
+    "eco": "C40",
+    "name": "Latvian Gambit: Behting Variation",
+    "fen": "rnb1kb1N/ppp3pp/5n2/3p4/2B1p3/8/PPPP1PqP/RNBQKR2 w Qq - 1 8"
+  },
+  {
+    "eco": "D40",
+    "name": "Queen's Gambit Declined: Semi-Tarrasch Defense",
+    "fen": "r1bqk2r/pp3ppp/2nbpn2/3p4/2PP4/P1N2N2/1P3PPP/R1BQKB1R w KQkq - 1 8"
+  },
+  {
+    "eco": "E41",
+    "name": "Nimzo-Indian Defense: Rubinstein System, Hübner Variation",
+    "fen": "r1bqk2r/pp3ppp/2nppn2/2p5/2PP4/2PBPN2/P4PPP/R1BQK2R w KQkq - 0 8"
+  },
+  {
+    "eco": "A56",
+    "name": "Benoni Defense: King's Indian System",
+    "fen": "rnbqkb1r/pp3p1p/3p1np1/2pPp3/2P1P3/2N5/PP3PPP/R1BQKBNR w KQkq - 0 6"
+  },
+  {
+    "eco": "B50",
+    "name": "Sicilian Defense: Delayed Alapin Variation, Basman-Palatnik Gambit",
+    "fen": "r1bqkb1r/pp2pppp/2np4/8/3Pn3/5N2/PP2BPPP/RNBQK2R w KQkq - 0 7"
+  },
+  {
+    "eco": "C50",
+    "name": "Italian Game: Giuoco Pianissimo",
+    "fen": "r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQ1RK1 w - - 8 6"
+  },
+  {
+    "eco": "D50",
+    "name": "Queen's Gambit Declined: Pseudo-Tarrasch Variation, Canal Variation",
+    "fen": "rnb1kb1r/pp3ppp/1q2pn2/2pP2B1/3P4/2N5/PP2PPPP/R2QKBNR w KQkq - 1 6"
+  },
+  {
+    "eco": "E51",
+    "name": "Nimzo-Indian Defense: Normal Variation, Ragozin Variation",
+    "fen": "rnbq1rk1/ppp2ppp/4pn2/3p4/1bPP4/2N1PN2/PP3PPP/R1BQKB1R w KQ - 0 6"
+  },
+  {
+    "eco": "A60",
+    "name": "Benoni Defense: Modern Variation, Snake Variation",
+    "fen": "rnbqk2r/pp1p1ppp/3b1n2/2pP4/8/2N5/PP2PPPP/R1BQKBNR w KQkq - 1 6"
+  },
+  {
+    "eco": "B60",
+    "name": "Sicilian Defense: Richter-Rauzer Variation, Dragon Variation",
+    "fen": "r1bqkb1r/pp2pp1p/2np1np1/6B1/3NP3/2N5/PPP2PPP/R2QKB1R w KQkq - 0 7"
+  },
+  {
+    "eco": "C60",
+    "name": "Ruy Lopez: Alapin Defense, Alapin Gambit",
+    "fen": "r1bqk1nr/ppp2ppp/2p5/b3p3/4P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 0 6"
+  },
+  {
+    "eco": "D60",
+    "name": "Queen's Gambit Declined: Orthodox Defense",
+    "fen": "r1bq1rk1/pppnbppp/4pn2/3p2B1/2PP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 1 7"
+  },
+  {
+    "eco": "E60",
+    "name": "King's Indian Defense: Semi-Classical Variation, Benoni Variation",
+    "fen": "rnbq1rk1/pp2ppbp/2pp1np1/8/2PP4/2N1PN2/PP2BPPP/R1BQK2R w KQ - 0 7"
+  },
+  {
+    "eco": "A72",
+    "name": "Benoni Defense: Classical Variation",
+    "fen": "rnbq1rk1/pp3pbp/3p1np1/2pP4/4P3/2N2N2/PP2BPPP/R1BQK2R w KQ - 4 9"
+  },
+  {
+    "eco": "B70",
+    "name": "Sicilian Defense: Dragon Variation",
+    "fen": "rnbqkb1r/pp2pp1p/3p1np1/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6"
+  },
+  {
+    "eco": "C70",
+    "name": "Ruy Lopez: Morphy Defense, Graz Variation",
+    "fen": "r1bqk1nr/2pp1ppp/p1n5/1pb1p3/4P3/1B3N2/PPPP1PPP/RNBQK2R w KQkq - 2 6"
+  },
+  {
+    "eco": "D71",
+    "name": "Neo-Grünfeld Defense: Exchange Variation",
+    "fen": "rnbqk2r/ppp1ppbp/6p1/3n4/3P4/6P1/PP2PPBP/RNBQK1NR w KQkq - 0 6"
+  },
+  {
+    "eco": "E73",
+    "name": "King's Indian Defense: Averbakh Variation, Flexible Defense",
+    "fen": "rnbq1rk1/ppp1ppb1/3p1npp/6B1/2PPP3/2N5/PP2BPPP/R2QK1NR w KQ - 0 7"
+  },
+  {
+    "eco": "A81",
+    "name": "Dutch Defense: Leningrad, Basman System",
+    "fen": "rnbqk2r/pp1pp1bp/2p3pn/5p2/3P4/5NP1/PPP1PPBP/RNBQ1RK1 w kq - 4 6"
+  },
+  {
+    "eco": "B80",
+    "name": "Sicilian Defense: Scheveningen Variation",
+    "fen": "rnbqkb1r/pp3ppp/3ppn2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6"
+  },
+  {
+    "eco": "C80",
+    "name": "Ruy Lopez: Open",
+    "fen": "r1bqkb1r/1ppp1ppp/p1n5/4p3/B3n3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 0 6"
+  },
+  {
+    "eco": "D80",
+    "name": "Grünfeld Defense: Lundin Variation",
+    "fen": "rnbqkb1r/pp2pp1p/6p1/2p3B1/2PPp3/8/PP1QPPPP/R3KBNR w KQkq - 0 7"
+  },
+  {
+    "eco": "E81",
+    "name": "King's Indian Defense: Sämisch Variation, Byrne Defense",
+    "fen": "rnbq1rk1/1p2ppbp/p1pp1np1/8/2PPP3/2NBBP2/PP4PP/R2QK1NR w KQ - 0 8"
+  },
+  {
+    "eco": "A90",
+    "name": "Dutch Defense: Nimzo-Dutch Variation, Alekhine Variation",
+    "fen": "rnbqk2r/ppppb1pp/4pn2/5p2/2PP4/6P1/PP1BPPBP/RN1QK1NR w KQkq - 4 6"
+  },
+  {
+    "eco": "B90",
+    "name": "Sicilian Defense: Najdorf Variation",
+    "fen": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6"
+  },
+  {
+    "eco": "C90",
+    "name": "Ruy Lopez: Closed",
+    "fen": "r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1BP2N2/PP1P1PPP/RNBQR1K1 w - - 1 9"
+  },
+  {
+    "eco": "D94",
+    "name": "Grünfeld Defense: Flohr Defense",
+    "fen": "rn1q1rk1/pp2ppbp/2p2np1/3p1b2/2PP4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 6 8"
+  },
+  {
+    "eco": "E91",
+    "name": "King's Indian Defense: Kazakh Variation",
+    "fen": "r1bq1rk1/ppp1ppbp/n2p1np1/8/2PPP3/2N2N2/PP2BPPP/R1BQK2R w KQ - 4 7"
+  }
+]

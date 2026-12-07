@@ -11,6 +11,11 @@ import type { Game, GameConfig, PlayMode, Style } from '../core/types'
 import { Dialog, Field, NumberField, Piece, Toggle, useCorpus } from '../ui/common'
 import { sound } from '../ui/sound'
 import { engineCategory } from './EngineResources'
+import { prepareOpponent } from '../core/opponents'
+import { eloBandLabel, eloBands, targetEloBand, targetEloMax, targetEloMin, targetStrength, ultimateConfig, ultimateLimits, ultimatePresets } from '../core/difficulty'
+import { personality } from '../core/personalities'
+import { personalitySupport, supportLabels } from '../core/personality-support'
+import { PersonalityPicker } from './PersonalityPicker'
 
 export const engineName = (id: string) => getEngine(id)?.name ?? (id === 'stockfish' ? 'Stockfish 19' : id === 'maia' ? 'Maia Chess' : id)
 const presetList: [string, Partial<GameConfig>, PlayMode][] = [
@@ -23,8 +28,8 @@ const presetList: [string, Partial<GameConfig>, PlayMode][] = [
   ['ИИ против ИИ', { blackEngine: 'maia', max: true }, 'engines'],
   ['Свободный эксперимент', {}, 'manual'],
 ]
-const styleLabels: Record<keyof Style, string> = { aggression: 'Агрессивность', exchange: 'Размены', sacrifice: 'Жертвы',
-  openness: 'Открытость позиции', risk: 'Риск', mistakes: 'Склонность к неточностям', speed: 'Скорость решения' }
+const styleLabels: Record<Exclude<keyof Style,'speed'>, string> = { aggression: 'Агрессивность', exchange: 'Размены', sacrifice: 'Жертвы',
+  openness: 'Открытость позиции', risk: 'Риск', mistakes: 'Склонность к неточностям' }
 
 export function GameSetup({ close, initialFen, editing, branch, initialPanel = 'engine' }: {
   close: () => void; initialFen?: string; editing?: Game; branch?: Game; initialPanel?: string
@@ -40,6 +45,10 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
   const [panel, setPanel] = useState(initialPanel)
   const [query, find] = useState('')
   const [category, setCategory] = useState('')
+  const [selection, setSelection] = useState<'auto' | 'manual' | 'random'>('manual')
+  const [chosen, chooseEngine] = useState<string>()
+  const [beforeUltimate, rememberOrdinary] = useState<GameConfig>()
+  const [typedElo, typeElo] = useState<string>()
   const [preset, namePreset] = useState('')
   const [error, fail] = useState('')
   const patch = <K extends keyof GameConfig>(key: K, value: GameConfig[K]) => set(current => ({ ...current, [key]: value }))
@@ -51,15 +60,58 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
     .sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))).map(row =>
       <option key={row.id} value={row.id} disabled={!available(row.id)}>{row.name}{row.favorite ? ' ★' : ''}{available(row.id) ? '' : ' · недоступен'}</option>)
   const entry = entries.find(row => row.id === config.engine)
-  const capabilities = entry?.diagnostic?.identity?.options
+  const selectedPersonality = personality(config.profile, config.personality)
+  const target = config.targetElo ?? Math.max(targetEloMin, Math.min(targetEloMax, config.elo))
+  const verified = entries.filter(row => available(row.id) && (row.qualified || row.diagnostic?.moves?.length) &&
+    !row.diagnostic?.error && !row.diagnostic?.invalidated)
+  const preferredEngine = (selectedPersonality?.weights.human ?? 0) >= 55 ? 'maia3' : 'stockfish'
+  const ranked = verified.map(row => ({ row, strength: targetStrength(row, target, config.max) })).sort((a,b) =>
+    Number(b.strength.strict) - Number(a.strength.strict) ||
+    Number(b.row.id === preferredEngine) - Number(a.row.id === preferredEngine) ||
+    Number(b.row.id === 'stockfish') - Number(a.row.id === 'stockfish'))
+  const strict = ranked.some(item => item.strength.strict)
+  const recommended = (strict ? ranked.filter(item => item.strength.strict).slice(0, 6) : ranked.slice(0, 4)).map(item => item.row)
+  const chosenEngine = recommended.find(row => row.id === chosen) ?? recommended[0]
+  const manualEngine = mode === 'engines' || selection === 'manual'
+  function selectTarget(elo: number, maximum = false) {
+    set(current => ({ ...current, elo, targetElo: elo, difficulty: undefined, max: maximum,
+      policy: maximum ? 'strong' : current.policy === 'strong' ? 'balanced' : current.policy }))
+  }
+  function chooseRival(ultimate: boolean) {
+    if (Boolean(config.ultimate) === ultimate) return
+    if (ultimate) {
+      rememberOrdinary(config)
+      set(ultimateConfig(config, 'balanced'))
+    } else set({ ...(beforeUltimate ?? defaultConfig), minutes: config.minutes, increment: config.increment, player: config.player })
+  }
+  function strengthCard(row: typeof entries[number], interactive = false) {
+    const settings = targetStrength(row, target, config.max, config)
+    const calibration = store.calibrations.find(record => record.id === 'calibration-' + row.id &&
+      record.engineVersion === (row.version ?? row.name) && record.samples.length)
+    const support = personalitySupport(row, config.profile, config.personality, available('stockfish'))
+    return <article className="panel stack strength-card" key={row.id}>
+      <strong>{row.name}</strong>
+      <small>Цель · {config.max ? 'Максимальная сила' : target + ' Elo'}</small>
+      <small>Установлено · {settings.applied}</small>
+      <small>Диапазон · {settings.range}</small>
+      <small>Метод · {settings.method}</small>
+      <small>Характер · {config.max ? 'Отключён' : supportLabels[support.status] + ' · ' + support.detail}</small>
+      <small className="muted">{settings.note}</small>
+      <small>Калибровка · {calibration ? calibration.samples.length + ' позиционных замеров' : 'позиционных замеров нет'}</small>
+      {interactive && <button className="secondary" type="button" aria-pressed={chosenEngine?.id === row.id}
+        onClick={() => chooseEngine(row.id)}>{chosenEngine?.id === row.id ? 'Выбран' : 'Выбрать ' + row.name}</button>}
+    </article>
+  }
   const humanModel = entry?.adapter === 'maia' || entry?.adapter === 'maia3'
-  const needsBook = ['family', 'line'].includes(config.repertoire)
+  const needsBook = !config.ultimate && ['family', 'line'].includes(config.repertoire)
   const selected = openings.find(row => row.id === config.openingId)
   const bookRows = useMemo(() => {
     const term = query.trim().toLowerCase()
     return openings.filter(o => !term || [o.name, openingName(o), o.eco].some(x => x.toLowerCase().includes(term))).slice(0, 40)
   }, [openings, query])
-  const ready = mode === 'manual' || available(config.engine) && (mode !== 'engines' || available(config.blackEngine ?? config.engine)) && (!needsBook || !!selected)
+  const ready = mode === 'manual' ||
+    (manualEngine || config.ultimate ? available(config.engine) : recommended.length > 0) &&
+    (mode !== 'engines' || available(config.blackEngine ?? config.engine)) && (!needsBook || !!selected)
   useEffect(() => {
     if (panel === 'book') void getOpeningBook([]).catch(() => undefined)
   }, [panel])
@@ -69,20 +121,27 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
     try {
       const now = Date.now()
       const currentStore = useLab.getState()
-      const next = { ...config, player: color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') as Color : color,
-        max: config.max || config.policy === 'strong', diversity: config.diversity ?? 0,
-        engineName: engineName(config.engine), blackEngineName: engineName(config.blackEngine ?? config.engine),
-        nativeOptions: config.nativeOptions ?? { ...getEngine(config.engine)?.options },
+      const picked = mode === 'versus' && !manualEngine && !config.ultimate && recommended.length ?
+        selection === 'auto' ? chosenEngine : recommended[Math.floor(Math.random() * recommended.length)] : undefined
+      const input = picked ? { ...config, engine: picked.id, opponent: undefined, nativeOptions: undefined } : config
+      const preset = input.ultimate ? ultimateConfig(input, input.ultimate) : input
+      const actual = targetStrength(getEngine(preset.engine), target, preset.max)
+      const next = { ...preset, ...(preset.ultimate ? {} : { targetElo: target, difficulty: undefined, elo: actual.elo ?? target }),
+        player: color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') as Color : color,
+        max: preset.max || preset.policy === 'strong', diversity: preset.diversity ?? 0,
+        engineName: engineName(preset.engine), blackEngineName: engineName(config.blackEngine ?? preset.engine),
+        nativeOptions: preset.nativeOptions ?? { ...getEngine(preset.engine)?.options },
         blackNativeOptions: config.blackNativeOptions ?? { ...getEngine(config.blackEngine ?? config.engine)?.options } }
       if (editing) {
         const current = currentStore.games.find(row => row.id === editing.id)
         if (!current || current.outcome) throw Error('Партия уже завершена.')
         interruptGame(current.id)
         currentStore.updateGame({ ...pause(current, now), config: { ...next, minutes: current.config.minutes, increment: current.config.increment },
-          paused: current.paused, anchor: current.anchor == null ? null : now, mode, manualTurn: false, bookState: undefined, unrated: true })
+          paused: current.paused, anchor: current.anchor == null ? null : now, mode, manualTurn: false, manualBoth: false,
+          technicalFailure: undefined, bookState: undefined, unrated: true })
       } else if (branch) {
         currentStore.runGame({ ...branch, config: { ...next, minutes: branch.config.minutes, increment: branch.config.increment },
-          mode, manualTurn: false, bookState: undefined })
+          mode, manualTurn: false, manualBoth: false, bookState: undefined })
       } else {
         const opening = needsBook && next.startWithOpening && selected
         const game = newGame(next, opening ? replay(START, opening.moves).fen() : fen.trim() || START, now)
@@ -101,10 +160,70 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
     </div>
     <div className="modal-body setup-body stack">
       {panel === 'engine' && <>
-        <Field label="Управление сторонами"><select value={mode} onChange={e => setMode(e.target.value as PlayMode)}>
+        <Field label="Управление сторонами"><select value={mode} onChange={e => {
+          const next = e.target.value as PlayMode
+          if (next !== 'versus') chooseRival(false)
+          setMode(next)
+        }}>
           <option value="versus">Вы против движка</option><option value="manual">За обе стороны вручную</option><option value="engines">Движок против движка</option>
         </select></Field>
         {mode !== 'manual' && <>
+          {mode === 'versus' && <div className="segmented" role="group" aria-label="Режим соперника">
+            <button className={!config.ultimate ? 'selected' : ''} aria-pressed={!config.ultimate} onClick={() => chooseRival(false)}>Обычный соперник</button>
+            <button className={config.ultimate ? 'selected' : ''} aria-pressed={Boolean(config.ultimate)} onClick={() => chooseRival(true)}>Stockfish Ultimate · Победитель</button>
+          </div>}
+          {config.ultimate && <Field label="Пресет Ultimate"><select value={config.ultimate} onChange={event => set(ultimateConfig(config, event.target.value as keyof typeof ultimatePresets))}>
+            {Object.entries(ultimatePresets).map(([id, row]) => <option key={id} value={id}>{row.name}</option>)}</select></Field>}
+          {config.ultimate && <div className="game-state small"><strong>{ultimatePresets[config.ultimate].name}</strong>
+            <small>Полная сила Stockfish 19. Ослабление, характеры и адаптация отключены.</small>
+            <small>{ultimateLimits(config.ultimate, store.settings[0].limits, config.minutes)}</small>
+            {config.ultimate === 'unlimited' && !config.minutes && <small>Для завершения поиска нажмите «Ход сейчас».</small>}</div>}
+          {!config.ultimate && <>
+          <div className="form-grid">
+            {mode === 'versus' && <Field label="Подбор соперника"><select value={selection} onChange={event => setSelection(event.target.value as typeof selection)}>
+              <option value="auto">Автоматический</option><option value="manual">Ручной</option><option value="random">Случайный по сложности</option>
+            </select></Field>}
+            <Field label="Сложность"><select value={config.max ? 'max' : targetEloBand(target)} onChange={event => {
+              if (event.target.value === 'max') selectTarget(target, true)
+              else selectTarget(eloBands[Number(event.target.value)].default)
+            }}>{eloBands.map((band, index) => <option key={band.name} value={index}>{eloBandLabel(band)}</option>)}
+              <option value="max">Максимальная сила · без ослабления</option></select></Field>
+          </div>
+          {!config.max && <div className="form-grid">
+            <Field label="Целевой Elo"><input type="number" min={targetEloMin} max={targetEloMax} value={typedElo ?? target}
+              onChange={event => {
+                typeElo(event.target.value)
+                const value = event.target.valueAsNumber
+                if (Number.isInteger(value) && value >= targetEloMin && value <= targetEloMax) selectTarget(value)
+              }}
+              onBlur={event => {
+                const value = event.target.valueAsNumber
+                if (Number.isFinite(value)) selectTarget(Math.round(Math.max(targetEloMin, Math.min(targetEloMax, value))))
+                typeElo(undefined)
+              }}
+              onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} /></Field>
+            <Field label="Ползунок Elo · шаг 50"><input type="range" min={targetEloMin} max={targetEloMax} step={50}
+              value={target} onChange={event => selectTarget(Number(event.target.value))} /></Field>
+          </div>}
+          <small className="muted">Целевой Elo — ориентир сложности. Уровни движка и модели указаны на их собственных шкалах.</small>
+          <PersonalityPicker name={config.profile} weights={config.personality} engine={manualEngine ? entry : chosenEngine} helper={available('stockfish')} onChange={(profile, personality) =>
+            set({ ...config, profile, personality, style: profiles[profile]?.style ?? config.style })} />
+          {!manualEngine && <>
+            {!strict && <p className="muted small">Подтверждённого соответствия цели нет. Следующие конфигурации приблизительны.</p>}
+            <div className="strength-cards">{recommended.map(row => strengthCard(row, selection === 'auto'))}</div>
+          </>}
+          </>}
+          {!config.ultimate && manualEngine && <>
+          {mode === 'versus' && store.opponents.length > 0 && <Field label="Готовый соперник"><select value={config.opponent?.id ?? ''}
+            onChange={event => {
+              const profile = store.opponents.find(row => row.id === event.target.value)
+              if (profile) {
+                const copied = prepareOpponent(profile, config, { games: store.games, reviews: store.reviews, entries }, config.opponent?.concealed)
+                set(seed ? { ...copied, elo: profile.config.elo, opponent: { ...copied.opponent, adjustment: undefined } } : copied)
+              } else set({ ...config, opponent: undefined })
+            }}><option value="">Отдельные параметры</option>
+            {store.opponents.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></Field>}
+          {config.opponent?.adjustment && !seed && <p className="muted small">{config.opponent.adjustment}</p>}
           <div className="row wrap">
             <Field label="Категория соперника"><select value={category} onChange={e => setCategory(e.target.value)}>
               <option value="">Все категории</option><option value="favorite">Избранные</option>
@@ -122,25 +241,19 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
               set({ ...config, engine: e.target.value, nativeOptions: undefined, blackNativeOptions: config.blackEngine ? config.blackNativeOptions : undefined })}>{options}</select></Field>
             {mode === 'engines' && <Field label="Движок за чёрных"><select value={config.blackEngine ?? config.engine} onChange={e =>
               set({ ...config, blackEngine: e.target.value, blackNativeOptions: undefined })}>{options}</select></Field>}
-            <Field label="Игровой характер"><select value={config.profile} onChange={e => {
-              const profile = e.target.value
-              set({ ...config, profile, style: profiles[profile].style, max: profile === 'Максимальная сила',
-                policy: profile === 'Максимальная сила' ? 'strong' : 'balanced', diversity: config.diversity ?? 40 })
-            }}>{Object.keys(profiles).map(name => <option key={name}>{name}</option>)}</select></Field>
           </div>
-          {!humanModel && config.engine !== 'stockfish' && !capabilities?.some(o => /^(UCI_Elo|Skill Level)$/i.test(o.name)) ?
-            <p className="muted small">Сила не калибрована. Доступны время и глубина поиска.</p> :
-            <NumberField label={config.engine === 'maia' ? 'Модель Maia · 1100–1900' : 'Целевая сила Elo'} value={config.elo}
-              min={config.engine === 'maia' ? 1100 : 800} max={config.engine === 'maia' ? 1900 : 3500} step={config.engine === 'maia' ? 200 : 50}
-              onChange={v => set({ ...config, elo: v, max: false, policy: config.policy === 'strong' ? 'balanced' : config.policy })} />}
-          <Toggle label="Максимальная сила" value={config.max} onChange={value => set({ ...config, max: value, policy: value ? 'strong' : 'balanced' })} />
+          {entry && strengthCard(entry)}
+          {mode === 'engines' && config.blackEngine && config.blackEngine !== config.engine &&
+            entries.filter(row => row.id === config.blackEngine).map(row => strengthCard(row))}
           {humanModel && <p className="small muted">Maia выбирает ходы по локальной модели. Дебютная книга применяется отдельно.</p>}
           {entry?.adapter === 'maia3' && <Toggle label="Проверять кандидатов Maia-3 в Stockfish" value={config.humanGuard ?? false} onChange={v => patch('humanGuard', v)} />}
+          </>}
         </>}
         <div className="color-picker">{(['w','b','random'] as const).map(id => <button key={id} aria-pressed={color === id} onClick={() => setColor(id)}>
           {id === 'random' ? <Shuffle size={18} /> : <Piece code={id + 'K'} />}{id === 'random' ? 'Случайный цвет' : sideName(id)}</button>)}</div>
       </>}
       {panel === 'book' && <>
+        {!config.ultimate && <>
         <Field label="Дебютный репертуар"><select value={config.repertoire} onChange={e => patch('repertoire', e.target.value)}>
           {repertoireModes.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
           {[['italian','Итальянская партия'],['queen','Ферзевый гамбит'],['sicilian','Сицилианская защита']].map(([id, title]) => <option key={id} value={id}>{title}</option>)}
@@ -153,6 +266,7 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
           {!seed && <Toggle label="Начать с позиции выбранного варианта" value={config.startWithOpening ?? false} onChange={v => patch('startWithOpening', v)} />}
         </>}
         <NumberField label="Максимальная потеря по Stockfish, сп. (0 отключает проверку)" value={config.bookGuard ?? 0} min={0} max={300} onChange={v => patch('bookGuard', v)} />
+        </>}
         {!seed && <Field label="Исходный FEN"><input value={fen} onChange={e => setFen(e.target.value)} placeholder="Начальная позиция" /></Field>}
       </>}
       {panel === 'time' && <>
@@ -163,10 +277,24 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
           <div className="form-grid"><NumberField label="Минуты на сторону" value={config.minutes} min={0} max={180} onChange={v => patch('minutes', v)} />
             <NumberField label="Добавление, сек." value={config.increment} min={0} max={120} onChange={v => patch('increment', v)} /></div>
         </>}
+        {!config.ultimate && <>
         <Field label="Политика времени"><select value={config.timePolicy ?? 'fixed'} onChange={e => patch('timePolicy', e.target.value as GameConfig['timePolicy'])}>
           <option value="fixed">Фиксированный предел на ход</option><option value="clock">Учитывать остаток времени</option></select></Field>
+        <Field label="Темп соперника"><select value={config.pace?.mode ?? 'instant'} onChange={event =>
+          patch('pace', { ...config.pace, mode: event.target.value as NonNullable<GameConfig['pace']>['mode'] })}>
+          {([['instant','Мгновенный'],['fast','Быстрый'],['human','Человекоподобный'],['measured','Размеренный'],['custom','Пользовательский']] as const)
+            .map(([id,label]) => <option value={id} key={id}>{label}</option>)}</select></Field>
+        {config.pace?.mode === 'custom' && <div className="form-grid"><NumberField label="Пауза от, мс" value={config.pace.min ?? 0} min={0} max={5000}
+          onChange={min => patch('pace', { mode: 'custom', min, max: Math.max(min, config.pace?.max ?? 0) })} />
+          <NumberField label="Пауза до, мс" value={config.pace.max ?? 0} min={config.pace.min ?? 0} max={5000}
+            onChange={max => patch('pace', { mode: 'custom', min: config.pace?.min ?? 0, max })} /></div>}
+        </>}
+        <Toggle label="Пауза часов при техническом сбое в тренировке" value={config.freezeOnFailure !== false} onChange={value => patch('freezeOnFailure', value)} />
       </>}
       {panel === 'advanced' && <>
+        {config.max && <p className="game-state small">Движок получает максимальный поддерживаемый навык. Elo-ограничение, характер, книга, ослабление и разнообразие отключены. Лимиты поиска остаются.</p>}
+        {config.ultimate ? <p className="muted small">{config.threads} потоков · Hash {config.hash} МиБ · {config.ultimate === 'unlimited' ?
+          'до остановки или по часам партии' : 'до ' + config.think + ' мс на ход, глубина до ' + config.depth}</p> : <>
         <div className="form-grid">
           <NumberField label="Глубина" value={config.depth} min={1} max={35} onChange={v => patch('depth', v)} />
           <NumberField label="Обдумывание, мс" value={config.think} min={40} max={30000} onChange={v => patch('think', v)} />
@@ -181,11 +309,12 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
         <NumberField label="Предел потери оценки, сп." value={config.maxLoss ?? 110} min={0} max={220} onChange={v => patch('maxLoss', v)} />
         {(config.nativeOptions || config.blackNativeOptions) && <button className="text-button" onClick={() =>
           set({ ...config, nativeOptions: undefined, blackNativeOptions: undefined })}>Взять актуальные параметры UCI из библиотеки</button>}
-        {!humanModel && <details><summary>Предпочтения хода</summary><div className="stack detail-body">{Object.entries(styleLabels).map(([key, label]) => {
+        {(!humanModel || config.opponent?.human) && <details><summary>Предпочтения хода</summary><div className="stack detail-body">{Object.entries(styleLabels).map(([key, label]) => {
           const name = key as keyof Style
           return <Field key={key} label={label + ' · ' + config.style[name]}><input type="range" min={0} max={100} value={config.style[name]}
             onChange={e => patch('style', { ...config.style, [name]: Number(e.target.value) })} /></Field>
         })}</div></details>}
+        </>}
       </>}
       {panel === 'presets' && <>
         <div className="opponent-presets">{presetList.map(([label, values, mode]) => <button className="secondary" key={label} onClick={() => {
@@ -206,7 +335,9 @@ export function GameSetup({ close, initialFen, editing, branch, initialPanel = '
       </>}
     </div>
     <footer className="setup-footer">
-      <div><strong>{mode === 'manual' ? 'Ручная партия' : engineName(config.engine)}</strong><small>{config.minutes ? config.minutes + ' + ' + config.increment : 'Без времени'}</small></div>
+      <div><strong>{mode === 'manual' ? 'Ручная партия' : config.ultimate ? 'Победитель · Stockfish 19' :
+        manualEngine ? engineName(config.engine) : selection === 'auto' ? chosenEngine?.name : 'Случайный проверенный движок'}</strong>
+        <small>{config.minutes ? config.minutes + ' + ' + config.increment : 'Без времени'}</small></div>
       {!ready && <p className="error small">{needsBook && !selected ? 'Выберите дебют.' : 'Подключите движок в библиотеке.'}</p>}
       {error && <p className="error small" role="alert">{error}</p>}
       <button className="primary" disabled={!ready} onClick={commit}><Play size={16} /> {branch ? 'Создать ветку' : editing ? 'Применить' : 'Начать партию'}</button>

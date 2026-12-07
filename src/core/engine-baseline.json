@@ -1,0 +1,1737 @@
+{
+  "stockfish": {
+    "at": 1796631328594,
+    "fingerprint": "9fd1d47e99c5aa0b80299a826bd7f25d7b18a27d19a17ce72b99eccef94528ff",
+    "moves": [
+      "e2e4",
+      "d4e5",
+      "e5f6"
+    ],
+    "identity": {
+      "name": "Stockfish 19",
+      "author": "the Stockfish developers (see AUTHORS file)",
+      "options": [
+        {
+          "name": "Debug Log File",
+          "kind": "string",
+          "default": "<empty>",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "NumaPolicy",
+          "kind": "string",
+          "default": "auto",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Threads",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 1024,
+          "choices": []
+        },
+        {
+          "name": "Hash",
+          "kind": "spin",
+          "default": "16",
+          "min": 1,
+          "max": 33554432,
+          "choices": []
+        },
+        {
+          "name": "Clear Hash",
+          "kind": "button",
+          "default": null,
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Ponder",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MultiPV",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 256,
+          "choices": []
+        },
+        {
+          "name": "Skill Level",
+          "kind": "spin",
+          "default": "20",
+          "min": 0,
+          "max": 20,
+          "choices": []
+        },
+        {
+          "name": "Move Overhead",
+          "kind": "spin",
+          "default": "10",
+          "min": 0,
+          "max": 5000,
+          "choices": []
+        },
+        {
+          "name": "nodestime",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 10000,
+          "choices": []
+        },
+        {
+          "name": "UCI_Chess960",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_LimitStrength",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_Elo",
+          "kind": "spin",
+          "default": "1320",
+          "min": 1320,
+          "max": 3190,
+          "choices": []
+        },
+        {
+          "name": "UCI_ShowWDL",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SyzygyPath",
+          "kind": "string",
+          "default": "<empty>",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SyzygyProbeDepth",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 100,
+          "choices": []
+        },
+        {
+          "name": "Syzygy50MoveRule",
+          "kind": "check",
+          "default": "true",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SyzygyProbeLimit",
+          "kind": "spin",
+          "default": "7",
+          "min": 0,
+          "max": 7,
+          "choices": []
+        },
+        {
+          "name": "EvalFile",
+          "kind": "string",
+          "default": "nn-1a298aa575a0.nnue",
+          "min": null,
+          "max": null,
+          "choices": []
+        }
+      ]
+    }
+  },
+  "maia": {
+    "at": 1796631328683,
+    "fingerprint": "8cf6649d52d50724be1116da33e624a5453be98951685e72acaddc19b24077d8",
+    "moves": [
+      "e2e4",
+      "d4d5",
+      "d4d5"
+    ],
+    "identity": {
+      "name": "Lc0 v0.32.1",
+      "author": "The LCZero Authors.",
+      "options": [
+        {
+          "name": "LogFile",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "ConfigFile",
+          "kind": "string",
+          "default": "lc0.config",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Ponder",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SyzygyPath",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Threads",
+          "kind": "spin",
+          "default": "1",
+          "min": 0,
+          "max": 128,
+          "choices": []
+        },
+        {
+          "name": "MinibatchSize",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 1024,
+          "choices": []
+        },
+        {
+          "name": "CPuct",
+          "kind": "string",
+          "default": "1.745000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "CPuctBase",
+          "kind": "string",
+          "default": "38739.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "CPuctFactor",
+          "kind": "string",
+          "default": "3.894000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "TwoFoldDraws",
+          "kind": "check",
+          "default": "true",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "VerboseMoveStats",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "FpuStrategy",
+          "kind": "combo",
+          "default": "reduction",
+          "min": null,
+          "max": null,
+          "choices": [
+            "reduction",
+            "absolute"
+          ]
+        },
+        {
+          "name": "FpuValue",
+          "kind": "string",
+          "default": "0.330000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "CacheHistoryLength",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 7,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionEvents",
+          "kind": "spin",
+          "default": "917",
+          "min": 1,
+          "max": 65536,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionVisits",
+          "kind": "spin",
+          "default": "80000",
+          "min": 1,
+          "max": 100000000,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionVisitsScalingStart",
+          "kind": "spin",
+          "default": "28",
+          "min": 1,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionVisitsScalingEnd",
+          "kind": "spin",
+          "default": "145000",
+          "min": 0,
+          "max": 100000000,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionVisitsScalingPower",
+          "kind": "string",
+          "default": "1.250000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "OutOfOrderEval",
+          "kind": "check",
+          "default": "true",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MaxOutOfOrderEvalsFactor",
+          "kind": "string",
+          "default": "2.400000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "StickyEndgames",
+          "kind": "check",
+          "default": "true",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SyzygyFastPlay",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MultiPV",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 500,
+          "choices": []
+        },
+        {
+          "name": "PerPVCounters",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "ScoreType",
+          "kind": "combo",
+          "default": "WDL_mu",
+          "min": null,
+          "max": null,
+          "choices": [
+            "centipawn",
+            "centipawn_with_drawscore",
+            "centipawn_2019",
+            "centipawn_2018",
+            "win_percentage",
+            "Q",
+            "W-L",
+            "WDL_mu"
+          ]
+        },
+        {
+          "name": "MovesLeftMaxEffect",
+          "kind": "string",
+          "default": "0.034500",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftThreshold",
+          "kind": "string",
+          "default": "0.800000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftSlope",
+          "kind": "string",
+          "default": "0.002700",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftConstantFactor",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftScaledFactor",
+          "kind": "string",
+          "default": "1.652100",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftQuadraticFactor",
+          "kind": "string",
+          "default": "-0.652100",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MaxConcurrentSearchers",
+          "kind": "spin",
+          "default": "1",
+          "min": 0,
+          "max": 128,
+          "choices": []
+        },
+        {
+          "name": "DrawScore",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "ContemptMode",
+          "kind": "combo",
+          "default": "play",
+          "min": null,
+          "max": null,
+          "choices": [
+            "play",
+            "white_side_analysis",
+            "black_side_analysis",
+            "disable"
+          ]
+        },
+        {
+          "name": "Contempt",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "WDLCalibrationElo",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "WDLEvalObjectivity",
+          "kind": "string",
+          "default": "1.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "WDLDrawRateReference",
+          "kind": "string",
+          "default": "0.500000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "NodesPerSecondLimit",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "TaskWorkers",
+          "kind": "spin",
+          "default": "-1",
+          "min": -1,
+          "max": 128,
+          "choices": []
+        },
+        {
+          "name": "MinimumProcessingWork",
+          "kind": "spin",
+          "default": "20",
+          "min": 2,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "MinimumPickingWork",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "MinimumRemainingPickingWork",
+          "kind": "spin",
+          "default": "20",
+          "min": 0,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "MinimumPerTaskProcessing",
+          "kind": "spin",
+          "default": "8",
+          "min": 1,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "IdlingMinimumWork",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 10000,
+          "choices": []
+        },
+        {
+          "name": "ThreadIdlingThreshold",
+          "kind": "spin",
+          "default": "1",
+          "min": 0,
+          "max": 128,
+          "choices": []
+        },
+        {
+          "name": "UCI_Opponent",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_RatingAdv",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SearchSpinBackoff",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MaxPrefetch",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 1024,
+          "choices": []
+        },
+        {
+          "name": "SolidTreeThreshold",
+          "kind": "spin",
+          "default": "100",
+          "min": 1,
+          "max": 2000000000,
+          "choices": []
+        },
+        {
+          "name": "SmartPruningFactor",
+          "kind": "string",
+          "default": "1.330000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SmartPruningMinimumBatches",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 10000,
+          "choices": []
+        },
+        {
+          "name": "RamLimitMb",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 100000000,
+          "choices": []
+        },
+        {
+          "name": "MoveOverheadMs",
+          "kind": "spin",
+          "default": "200",
+          "min": 0,
+          "max": 100000000,
+          "choices": []
+        },
+        {
+          "name": "TimeManager",
+          "kind": "string",
+          "default": "legacy",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_Chess960",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_ShowWDL",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_ShowMovesLeft",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "PolicyTemperature",
+          "kind": "string",
+          "default": "1.359000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "HistoryFill",
+          "kind": "combo",
+          "default": "fen_only",
+          "min": null,
+          "max": null,
+          "choices": [
+            "no",
+            "fen_only",
+            "always"
+          ]
+        },
+        {
+          "name": "WeightsFile",
+          "kind": "string",
+          "default": "C:\\Users\\q5947\\Desktop\\chess\\src-tauri\\resources\\engines\\maia/maia-1500.pb.gz",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Backend",
+          "kind": "combo",
+          "default": "blas",
+          "min": null,
+          "max": null,
+          "choices": [
+            "blas",
+            "eigen",
+            "trivial",
+            "random",
+            "check",
+            "roundrobin",
+            "recordreplay",
+            "multiplexing",
+            "demux"
+          ]
+        },
+        {
+          "name": "BackendOptions",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "NNCacheSize",
+          "kind": "spin",
+          "default": "2000000",
+          "min": 0,
+          "max": 999999999,
+          "choices": []
+        }
+      ]
+    }
+  },
+  "plenty": {
+    "at": 1796631328860,
+    "fingerprint": "76336eb4d0ad78b464cd4ad4931285d418545c1b8a590dc45b8f39af1f37d022",
+    "moves": [
+      "e2e4",
+      "e2g4",
+      "d4d5"
+    ],
+    "identity": {
+      "name": "PlentyChess 8.0.0",
+      "author": "Yoshie2000",
+      "options": [
+        {
+          "name": "Hash",
+          "kind": "spin",
+          "default": "16",
+          "min": 1,
+          "max": 1048576,
+          "choices": []
+        },
+        {
+          "name": "Threads",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 4096,
+          "choices": []
+        },
+        {
+          "name": "MultiPV",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 218,
+          "choices": []
+        },
+        {
+          "name": "MoveOverhead",
+          "kind": "spin",
+          "default": "100",
+          "min": 10,
+          "max": 10000,
+          "choices": []
+        },
+        {
+          "name": "UCI_Chess960",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Ponder",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Datagen",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Minimal",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SyzygyPath",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SyzygyProbeLimit",
+          "kind": "spin",
+          "default": "7",
+          "min": 0,
+          "max": 7,
+          "choices": []
+        }
+      ]
+    }
+  },
+  "berserk": {
+    "at": 1796631328977,
+    "fingerprint": "4326abec3a29a06e1669ca2c4f37142bc87e88229d3e26956d1ccc93d061b6c5",
+    "moves": [
+      "g2g3",
+      "e2e5",
+      "e5d6"
+    ],
+    "identity": {
+      "name": "Berserk 14",
+      "author": "Jay Honnold",
+      "options": [
+        {
+          "name": "Hash",
+          "kind": "spin",
+          "default": "16",
+          "min": 2,
+          "max": 33554432,
+          "choices": []
+        },
+        {
+          "name": "Threads",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 2048,
+          "choices": []
+        },
+        {
+          "name": "SyzygyPath",
+          "kind": "string",
+          "default": "<empty>",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MultiPV",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 256,
+          "choices": []
+        },
+        {
+          "name": "Ponder",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_ShowWDL",
+          "kind": "check",
+          "default": "true",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_Chess960",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MoveOverhead",
+          "kind": "spin",
+          "default": "50",
+          "min": 0,
+          "max": 10000,
+          "choices": []
+        },
+        {
+          "name": "Contempt",
+          "kind": "spin",
+          "default": "0",
+          "min": -100,
+          "max": 100,
+          "choices": []
+        },
+        {
+          "name": "EvalFile",
+          "kind": "string",
+          "default": "<empty>",
+          "min": null,
+          "max": null,
+          "choices": []
+        }
+      ]
+    }
+  },
+  "rodent": {
+    "at": 1796631329086,
+    "fingerprint": "5bc05ef1ecd9b7d7a777cf6ef360fd31bafef59bda35145d7913d99442e1130e",
+    "moves": [
+      "d2d4",
+      "d4e5",
+      "e5f6"
+    ],
+    "identity": {
+      "name": "Rodent V 1.2 AVX2",
+      "author": "Naman Thanki, Pawel Koziol, based on Sungorus by Pablo Vazquez",
+      "options": [
+        {
+          "name": "Hash",
+          "kind": "spin",
+          "default": "16",
+          "min": 1,
+          "max": 4096,
+          "choices": []
+        },
+        {
+          "name": "Clear Hash",
+          "kind": "button",
+          "default": null,
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_Chess960",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_LimitStrength",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_Elo",
+          "kind": "spin",
+          "default": "3000",
+          "min": 800,
+          "max": 3000,
+          "choices": []
+        },
+        {
+          "name": "OwnBook",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Threads",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 256,
+          "choices": []
+        },
+        {
+          "name": "MultiPV",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 500,
+          "choices": []
+        },
+        {
+          "name": "PersonalityFile",
+          "kind": "string",
+          "default": "personalities/rodent.txt",
+          "min": null,
+          "max": null,
+          "choices": []
+        }
+      ]
+    }
+  },
+  "leela": {
+    "at": 1796631330013,
+    "fingerprint": "2f567b8674d2c2d7d4797fce46b84973bdc40d999d7accc3c827f6748d5549dd",
+    "moves": [
+      "e2e4",
+      "d4e5",
+      "e5c7"
+    ],
+    "identity": {
+      "name": "Lc0 v0.32.1",
+      "author": "The LCZero Authors.",
+      "options": [
+        {
+          "name": "LogFile",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "ConfigFile",
+          "kind": "string",
+          "default": "lc0.config",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Ponder",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SyzygyPath",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Threads",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 128,
+          "choices": []
+        },
+        {
+          "name": "MinibatchSize",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 1024,
+          "choices": []
+        },
+        {
+          "name": "CPuct",
+          "kind": "string",
+          "default": "1.745000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "CPuctBase",
+          "kind": "string",
+          "default": "38739.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "CPuctFactor",
+          "kind": "string",
+          "default": "3.894000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "TwoFoldDraws",
+          "kind": "check",
+          "default": "true",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "VerboseMoveStats",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "FpuStrategy",
+          "kind": "combo",
+          "default": "reduction",
+          "min": null,
+          "max": null,
+          "choices": [
+            "reduction",
+            "absolute"
+          ]
+        },
+        {
+          "name": "FpuValue",
+          "kind": "string",
+          "default": "0.330000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "CacheHistoryLength",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 7,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionEvents",
+          "kind": "spin",
+          "default": "917",
+          "min": 1,
+          "max": 65536,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionVisits",
+          "kind": "spin",
+          "default": "80000",
+          "min": 1,
+          "max": 100000000,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionVisitsScalingStart",
+          "kind": "spin",
+          "default": "28",
+          "min": 1,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionVisitsScalingEnd",
+          "kind": "spin",
+          "default": "145000",
+          "min": 0,
+          "max": 100000000,
+          "choices": []
+        },
+        {
+          "name": "MaxCollisionVisitsScalingPower",
+          "kind": "string",
+          "default": "1.250000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "OutOfOrderEval",
+          "kind": "check",
+          "default": "true",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MaxOutOfOrderEvalsFactor",
+          "kind": "string",
+          "default": "2.400000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "StickyEndgames",
+          "kind": "check",
+          "default": "true",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SyzygyFastPlay",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MultiPV",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 500,
+          "choices": []
+        },
+        {
+          "name": "PerPVCounters",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "ScoreType",
+          "kind": "combo",
+          "default": "WDL_mu",
+          "min": null,
+          "max": null,
+          "choices": [
+            "centipawn",
+            "centipawn_with_drawscore",
+            "centipawn_2019",
+            "centipawn_2018",
+            "win_percentage",
+            "Q",
+            "W-L",
+            "WDL_mu"
+          ]
+        },
+        {
+          "name": "MovesLeftMaxEffect",
+          "kind": "string",
+          "default": "0.034500",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftThreshold",
+          "kind": "string",
+          "default": "0.800000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftSlope",
+          "kind": "string",
+          "default": "0.002700",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftConstantFactor",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftScaledFactor",
+          "kind": "string",
+          "default": "1.652100",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MovesLeftQuadraticFactor",
+          "kind": "string",
+          "default": "-0.652100",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MaxConcurrentSearchers",
+          "kind": "spin",
+          "default": "1",
+          "min": 0,
+          "max": 128,
+          "choices": []
+        },
+        {
+          "name": "DrawScore",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "ContemptMode",
+          "kind": "combo",
+          "default": "play",
+          "min": null,
+          "max": null,
+          "choices": [
+            "play",
+            "white_side_analysis",
+            "black_side_analysis",
+            "disable"
+          ]
+        },
+        {
+          "name": "Contempt",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "WDLCalibrationElo",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "WDLEvalObjectivity",
+          "kind": "string",
+          "default": "1.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "WDLDrawRateReference",
+          "kind": "string",
+          "default": "0.500000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "NodesPerSecondLimit",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "TaskWorkers",
+          "kind": "spin",
+          "default": "-1",
+          "min": -1,
+          "max": 128,
+          "choices": []
+        },
+        {
+          "name": "MinimumProcessingWork",
+          "kind": "spin",
+          "default": "20",
+          "min": 2,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "MinimumPickingWork",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "MinimumRemainingPickingWork",
+          "kind": "spin",
+          "default": "20",
+          "min": 0,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "MinimumPerTaskProcessing",
+          "kind": "spin",
+          "default": "8",
+          "min": 1,
+          "max": 100000,
+          "choices": []
+        },
+        {
+          "name": "IdlingMinimumWork",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 10000,
+          "choices": []
+        },
+        {
+          "name": "ThreadIdlingThreshold",
+          "kind": "spin",
+          "default": "1",
+          "min": 0,
+          "max": 128,
+          "choices": []
+        },
+        {
+          "name": "UCI_Opponent",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_RatingAdv",
+          "kind": "string",
+          "default": "0.000000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SearchSpinBackoff",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MaxPrefetch",
+          "kind": "spin",
+          "default": "32",
+          "min": 0,
+          "max": 1024,
+          "choices": []
+        },
+        {
+          "name": "SolidTreeThreshold",
+          "kind": "spin",
+          "default": "100",
+          "min": 1,
+          "max": 2000000000,
+          "choices": []
+        },
+        {
+          "name": "SmartPruningFactor",
+          "kind": "string",
+          "default": "1.330000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "SmartPruningMinimumBatches",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 10000,
+          "choices": []
+        },
+        {
+          "name": "RamLimitMb",
+          "kind": "spin",
+          "default": "0",
+          "min": 0,
+          "max": 100000000,
+          "choices": []
+        },
+        {
+          "name": "MoveOverheadMs",
+          "kind": "spin",
+          "default": "200",
+          "min": 0,
+          "max": 100000000,
+          "choices": []
+        },
+        {
+          "name": "TimeManager",
+          "kind": "string",
+          "default": "legacy",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_Chess960",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_ShowWDL",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_ShowMovesLeft",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "PolicyTemperature",
+          "kind": "string",
+          "default": "1.359000",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "HistoryFill",
+          "kind": "combo",
+          "default": "fen_only",
+          "min": null,
+          "max": null,
+          "choices": [
+            "no",
+            "fen_only",
+            "always"
+          ]
+        },
+        {
+          "name": "WeightsFile",
+          "kind": "string",
+          "default": "C:\\Users\\q5947\\Desktop\\chess\\.downloads\\engine-hub\\leela\\791556.pb.gz",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Backend",
+          "kind": "combo",
+          "default": "cuda-fp16",
+          "min": null,
+          "max": null,
+          "choices": [
+            "cuda-auto",
+            "cuda",
+            "cuda-fp16",
+            "trivial",
+            "random",
+            "check",
+            "roundrobin",
+            "recordreplay",
+            "multiplexing",
+            "demux"
+          ]
+        },
+        {
+          "name": "BackendOptions",
+          "kind": "string",
+          "default": "",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "NNCacheSize",
+          "kind": "spin",
+          "default": "2000000",
+          "min": 0,
+          "max": 999999999,
+          "choices": []
+        }
+      ]
+    }
+  },
+  "reckless": {
+    "at": 1796631330108,
+    "fingerprint": "91e83fc214f1fcd136e9d77ed9fb9b3a634783bdc0409ea9961c5546aa27a207",
+    "moves": [
+      "d2d4",
+      "d4e5",
+      "d4e4"
+    ],
+    "identity": {
+      "name": "Reckless 0.9.0",
+      "author": "Arseniy Surkov, Shahin M. Shahin, and Styx",
+      "options": [
+        {
+          "name": "Hash",
+          "kind": "spin",
+          "default": "16",
+          "min": 1,
+          "max": 262144,
+          "choices": []
+        },
+        {
+          "name": "Threads",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 512,
+          "choices": []
+        },
+        {
+          "name": "MoveOverhead",
+          "kind": "spin",
+          "default": "100",
+          "min": 0,
+          "max": 2000,
+          "choices": []
+        },
+        {
+          "name": "Minimal",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "Clear Hash",
+          "kind": "button",
+          "default": null,
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "UCI_Chess960",
+          "kind": "check",
+          "default": "false",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MultiPV",
+          "kind": "spin",
+          "default": "1",
+          "min": 1,
+          "max": 256,
+          "choices": []
+        },
+        {
+          "name": "SyzygyPath",
+          "kind": "string",
+          "default": null,
+          "min": null,
+          "max": null,
+          "choices": []
+        }
+      ]
+    }
+  },
+  "maia3": {
+    "at": 1796631331397,
+    "fingerprint": "fdd8d2e6bff61979f17a6d48f25a6176b5a937f6eeb4ce9258b1731a013b8ad6",
+    "moves": [
+      "e2e4",
+      "d4e5",
+      "d4d5"
+    ],
+    "identity": {
+      "name": "Maia3",
+      "author": "CSSLab",
+      "options": [
+        {
+          "name": "Elo",
+          "kind": "spin",
+          "default": "1500",
+          "min": 0,
+          "max": 5000,
+          "choices": []
+        },
+        {
+          "name": "SelfElo",
+          "kind": "spin",
+          "default": "1500",
+          "min": 0,
+          "max": 5000,
+          "choices": []
+        },
+        {
+          "name": "OppoElo",
+          "kind": "spin",
+          "default": "1500",
+          "min": 0,
+          "max": 5000,
+          "choices": []
+        },
+        {
+          "name": "Temperature",
+          "kind": "string",
+          "default": "1.0",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "TopP",
+          "kind": "string",
+          "default": "1.0",
+          "min": null,
+          "max": null,
+          "choices": []
+        },
+        {
+          "name": "MultiPV",
+          "kind": "spin",
+          "default": "5",
+          "min": 1,
+          "max": 20,
+          "choices": []
+        }
+      ]
+    }
+  }
+}

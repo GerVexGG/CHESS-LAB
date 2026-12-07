@@ -25,13 +25,15 @@ const system = 'Ты шахматный тренер. Пиши по-русски
 export function compactFacts(packet: FactPacket, mode: CoachMode, question: string, toolNotes: unknown[] = []) {
   const relevant = (id: string) => /угроз|защит|атак/i.test(question) ? /^(pressure|king|pins|fork|move|turn)/.test(id) :
     /пеш|структур|пространств/i.test(question) ? /^(pawns|space|files|material|turn)/.test(id) :
+    /соперник|maia|естеств|движок|характер/i.test(question) ? /^(opponent|human|move|turn)/.test(id) :
       /ошиб|последн|сравн/i.test(question) ? /^(last|move|player|review|turn)/.test(id) : /^(turn|material|opening|move|player|review|exercise)/.test(id)
   const factCount = mode === 'quick' ? 13 : 23
   return {
     node: packet.node, fen: packet.fen, start: packet.context.start, ply: packet.context.ply ?? packet.context.moves.length, turn: packet.turn,
     context: packet.context.label, hiddenExercise: packet.hidden, facts: [...packet.facts].sort((a,b) => Number(relevant(b.id)) - Number(relevant(a.id)))
       .slice(0, factCount).map(({ id, source, statement, squares }) => ({ id, source, statement, squares })),
-    candidates: packet.candidates.slice(0, 6).map(({ id, san, uci, score, depth, loss, maiaRank, source }) => ({ id, san, uci, score, depth, loss, maiaRank, source })),
+    candidates: packet.candidates.slice(0, 6).map(({ id, san, uci, score, depth, loss, maiaRank, maiaProbability, naturalness, styleFit, source }) =>
+      ({ id, san, uci, score, depth, loss, maiaRank, maiaProbability, naturalness, styleFit, source })),
     legal: packet.hidden ? undefined : packet.legal.map(row => row.uci).join(' '), toolNotes, insufficient: packet.warnings.slice(0, 3),
   }
 }

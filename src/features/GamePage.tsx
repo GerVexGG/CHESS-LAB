@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess, type Color } from 'chess.js'
 import { ArrowDownUp, BrainCircuit, ChevronRight, Cpu, Flag, GitBranch, Lightbulb, Maximize, Pause, Play, Plus, Redo2, RotateCcw, Undo2, Upload } from 'lucide-react'
 import { analyse, exportFile, useLab, copyText } from '../core/store'
@@ -6,13 +6,18 @@ import { clockAt, formatClock, gameBoard, gamePgn, moveGame, newGame, pause, ste
 import { claimReason, intendedDraws, opposite, play, sideName, START, values, variation } from '../core/chess'
 import { displayScore, engineSearch, score, stopEngine } from '../core/engine'
 import { interruptGame, moveEngineNow } from '../core/game-runtime'
-import { archiveFuture, engineFor, engineOwnsTurn, forkGame } from '../core/workbench'
+import { archiveFuture, engineFor, engineOwnsTurn, enginePlaysColor, forkGame } from '../core/workbench'
 import type { EngineResult, Game, Guide } from '../core/types'
 import { Board, BoardNav, Dialog, EvaluationRail, Field, IconButton, NumberField, PageHeader, Piece, Toggle, useFlip, useHotkey } from '../ui/common'
 import { moveCue, sound } from '../ui/sound'
 import { GameSetup, engineName } from './GameSetup'
 import { CoachButton, gameContext } from './AiCoach'
 import { SplitGrip } from '../ui/SplitGrip'
+import { describeChoice, prepareOpponent, strengthRange } from '../core/opponents'
+import { getEngine, getEngineEntries } from '../core/store'
+import { difficultyLabels, targetStrength, ultimateLimits, ultimatePresets } from '../core/difficulty'
+import { PracticeProgress } from './HumanEvaluation'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 
 export const guideLabels: Record<keyof Guide, string> = {
   enabled: 'Учебный режим', best: 'Лучший ход', candidates: 'Сильные ходы', arrows: 'Стрелки на доске',
@@ -25,6 +30,23 @@ const finishText = (game: Game) => {
   if (!game.outcome.winner) return game.outcome.reason === 'Партия прервана' ? 'Партия прервана' : 'Ничья'
   if (game.mode === 'manual' || game.mode === 'engines') return game.outcome.winner === 'w' ? 'Победа белых' : 'Победа чёрных'
   return game.outcome.winner === game.config.player ? 'Победа' : 'Поражение'
+}
+const engineStages: Record<string,string> = { queue: 'Ожидание ресурсов', spawn: 'Запуск движка', uci: 'Рукопожатие UCI',
+  ready: 'Ожидание готовности', weights: 'Загрузка модели', search: 'Расчёт позиции', stop: 'Получаем ход после остановки',
+  delay: 'Искусственная пауза', recovery: 'Восстановление процесса' }
+function EngineTurnStatus({ id }: { id: string }) {
+  const phase = useLab(state => state.gameEngineStages?.[id])
+  const [native, setNative] = useState('')
+  useEffect(() => {
+    if (!isTauri()) return
+    let live = true
+    const update = () => void invoke<{ active: { channel: string; stage: string }[] }>('engine_diagnostics')
+      .then(report => { if (live) setNative(report.active.find(task => task.channel === 'game:' + id)?.stage ?? '') }).catch(() => {})
+    update()
+    const timer = setInterval(update, 540)
+    return () => { live = false; clearInterval(timer) }
+  }, [id])
+  return <small className="muted" role="status">{engineStages[phase ?? native] ?? 'Выбор хода'}</small>
 }
 
 function DuelClock({ game, color, turn }: { game: Game; color: Color; turn: Color }) {
@@ -74,12 +96,23 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
   const [oldLine, setOldLine] = useState<string>()
   const [clockJump, setClockJump] = useState(2)
   const [branching, setBranching] = useState(false)
+  const controls = useRef<HTMLElement>(null)
   const showPanel = game.panel ?? settings.showPanel
   const [mode, setMode] = useState('classic')
   const [tab, setTab] = useState('moves')
   useEffect(() => {
     if (game.outcome) sound(game.outcome.winner ? game.outcome.winner === game.config.player ? 'win' : 'loss' : 'end')
   }, [game.outcome])
+  useEffect(() => {
+    const panel = controls.current
+    const column = panel?.parentElement
+    if (!panel || !column) return
+    const measure = () => column.style.setProperty('--control-height', Math.ceil(panel.getBoundingClientRect().height) + 'px')
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(panel)
+    return () => observer.disconnect()
+  }, [])
   const drawMoves = useMemo(() => !game.outcome && board.turn() === game.config.player && !claimReason(board) ?
     intendedDraws(board) : [], [board, game.outcome, game.config.player])
   const current = Math.min(at ?? game.plies.length, game.plies.length)
@@ -87,15 +120,60 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
   const history = board.history({ verbose: true })
   const fen = current === last ? board.fen() : current ? history[current - 1].after : game.fen
   const canPlay = !game.paused && !game.outcome && current === last && !engineOwnsTurn(game)
+  const engineMove = (index: number) => {
+    const source = game.plies[index]?.source
+    return source ? ['engine', 'book', 'expedited'].includes(source) :
+      Boolean(history[index] && enginePlaysColor(game, history[index].color))
+  }
+  const replaceAt = current === last ? game.plies.findLastIndex((_, index) => engineMove(index)) :
+    engineMove(current - 1) ? current - 1 : -1
   const analyseCurrent = () => analyse(game.fen, game.plies.map(p => p.uci), current, game.id)
   const getGame = () => useLab.getState().games.find(item => item.id === game.id)
   function setAt(ply: number | null) {
     const stored = getGame()
-    if (stored && stored.viewPly !== ply) update({ ...stored, viewPly: ply })
+    const target = ply != null && ply < last ? ply : null
+    if (stored && (stored.viewPly ?? null) !== target) update({ ...stored, viewPly: target })
   }
   function step(direction: -1 | 1, amount: number) {
-    interruptGame(game.id)
-    update(stepGame(game, direction, Date.now(), amount))
+    const stored = getGame()
+    if (!stored || (direction === -1 ? stored.plies.length < amount : !stored.future.length)) return
+    interruptGame(stored.id)
+    setWarning(undefined)
+    update(stepGame(stored, direction, Date.now(), amount))
+  }
+  function resumeAt() {
+    if (current === last) return
+    setOldLine('resume')
+  }
+  function takeControl(both: boolean, replace = false) {
+    const stored = getGame()
+    if (!stored || stored.mode === 'manual' || (!replace && (stored.outcome || current !== last))) return
+    if (replace ? replaceAt < 0 || stored.plies !== game.plies : !both && !engineOwnsTurn(stored)) return
+    const now = Date.now()
+    interruptGame(stored.id)
+    setWarning(undefined)
+    const next = replace ? stepGame(stored, -1, now, stored.plies.length - replaceAt) : stored
+    update({ ...next, manualTurn: !both, manualBoth: both, unrated: true, intervened: true, paused: false,
+      anchor: next.anchor ?? now, viewPly: null, technicalFailure: undefined })
+  }
+  function returnControl() {
+    const stored = getGame()
+    if (!stored || (!stored.manualTurn && !stored.manualBoth)) return
+    interruptGame(stored.id)
+    update({ ...stored, manualTurn: false, manualBoth: false, viewPly: null })
+  }
+  function resolveContinuation(archive: boolean) {
+    const stored = getGame()
+    if (!stored || !oldLine) return
+    if (oldLine === 'resume') {
+      if (current === last || stored.plies !== game.plies) return setOldLine(undefined)
+      interruptGame(stored.id)
+      const now = Date.now()
+      const next = stepGame(stored, -1, now, last - current)
+      if (archive) useLab.getState().put('games', archiveFuture(next))
+      update({ ...next, future: [], paused: false, anchor: now })
+    } else if (commit(oldLine, true) && archive) useLab.getState().put('games', archiveFuture(stored))
+    setOldLine(undefined)
   }
   function openBranch(resume = false) {
     const branch = forkGame(game, current, 'Ветка · полуход ' + current, guide)
@@ -108,9 +186,18 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
     if (!game.paused) interruptGame(game.id)
     update({ ...(game.paused ? { ...game, paused: false, anchor: time } : pause(game, time)), viewPly: null })
   }
-  useHotkey(settings.keys.pause, pauseToggle)
+  useHotkey(settings.keys.pause, () => { if (!document.querySelector('[role="dialog"]')) pauseToggle() })
   useHotkey('ArrowLeft', () => setAt(Math.max(0, current - 1)))
   useHotkey('ArrowRight', () => setAt(current + 1 >= last ? null : current + 1))
+  const controlHotkey = (action: () => void) => () => {
+    if (!document.querySelector('[role="dialog"]')) action()
+  }
+  useHotkey('z', controlHotkey(() => step(-1, 1)))
+  useHotkey('x', controlHotkey(() => step(-1, 2)))
+  useHotkey('y', controlHotkey(() => step(1, 1)))
+  useHotkey('j', controlHotkey(resumeAt))
+  useHotkey('b', controlHotkey(openBranch))
+  useHotkey('m', controlHotkey(() => game.manualTurn || game.manualBoth ? returnControl() : takeControl(true)))
   useEffect(() => {
     setLive(undefined)
     setThreat('')
@@ -142,9 +229,12 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
     const currentGame = getGame()
     const state = useLab.getState()
     if (state.route !== 'game' || state.active !== game.id || !currentGame || engineOwnsTurn(currentGame) ||
-      currentGame.plies !== game.plies || currentGame.anchor !== game.anchor) return false
-    if (currentGame.future.length && !resolveFuture) { setOldLine(uci); return false }
-    const next = moveGame(currentGame, uci, Date.now(), currentGame.manualTurn ? 'override' : 'player')
+      currentGame.plies !== game.plies || currentGame.anchor !== game.anchor || currentGame.viewPly != null) return false
+    if (currentGame.future.length && !resolveFuture && !(currentGame.manualTurn && currentGame.future.length === 1)) {
+      if (!play(gameBoard(currentGame), uci)) return false
+      setOldLine(uci); return false
+    }
+    const next = moveGame(currentGame, uci, Date.now(), currentGame.manualTurn || currentGame.manualBoth ? 'override' : 'player')
     if (next === currentGame) return false
     update(next)
     if (next.plies.length > currentGame.plies.length) sound(moveCue(gameBoard(next).history({ verbose: true }).at(-1)))
@@ -153,7 +243,7 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
 
   function onMove(uci: string) {
     if (!canPlay || pending) return false
-    if (!guide.enabled || !guide.preview && !guide.blunder && !guide.material) return commit(uci)
+    if (game.manualTurn || game.manualBoth || !guide.enabled || !guide.preview && !guide.blunder && !guide.material) return commit(uci)
     const child = new Chess(fen)
     if (!play(child, uci)) return false
     if (child.isCheckmate() || child.isStalemate()) return commit(uci)
@@ -182,8 +272,18 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
   function newRound(swap: boolean) {
     interruptGame(game.id)
     if (!game.outcome) update({ ...pause(game), outcome: { reason: 'Партия прервана' } })
-    const next = newGame(swap ? { ...game.config, player: opposite(game.config.player) } : game.config, game.fen)
-    useLab.getState().runGame({ ...next, mode: game.mode, guide, paused: false, anchor: Date.now() })
+    const state = useLab.getState()
+    const profile = state.opponents.find(row => row.id === game.config.opponent?.id)
+    const base = swap ? { ...game.config, player: opposite(game.config.player) } : game.config
+    const config = profile && !game.training ? prepareOpponent(profile, base, { games: state.games, reviews: state.reviews, entries: getEngineEntries(state) },
+      base.opponent?.concealed) : base
+    const next = newGame(config, game.fen)
+    const trainingStart = swap && game.training?.startCp != null ? -game.training.startCp : game.training?.startCp
+    const training = game.training && { ...game.training, startCp: trainingStart,
+      kind: swap && game.training.kind !== 'odds' ? game.training.kind === 'swindle' ? 'convert' as const : 'swindle' as const : game.training.kind,
+      samples: trainingStart == null ? undefined : [{ ply: 0, cp: trainingStart }], bestCp: trainingStart, bestAt: 0 }
+    if (training?.kind === 'odds' && training.source === 'clock') Object.assign(next.clock, game.training?.startClock ?? next.clock)
+    state.runGame({ ...next, mode: game.mode, guide, paused: false, anchor: Date.now(), training, unrated: Boolean(training) || undefined })
     sound('start')
   }
   const liveLines = live?.lines ?? []
@@ -202,14 +302,32 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
   const displayedBoard = current === last ? board : new Chess(fen)
   const material = (color: Color) => displayedBoard.board().flat().reduce((sum, piece) =>
     sum + (piece?.color === color ? values[piece.type] : 0), 0)
-  const thinking = !game.outcome && !game.paused && engineOwnsTurn(game)
+  const thinking = !game.outcome && !game.paused && at == null && !game.technicalFailure && engineOwnsTurn(game)
+  const failure = useLab.getState().engineFailures.find(row => row.id === game.technicalFailure)
   const top = guide.enabled && guide.evaluation && current === last ? liveLines[0] : undefined
   const sign = board.turn() === 'w' ? 1 : -1
-  const manualSide = (color: Color) => game.mode === 'manual' || game.mode !== 'engines' && color === game.config.player
+  const manualSide = (color: Color) => !enginePlaysColor(game, color)
+  const hiddenOpponent = Boolean(game.config.opponent?.concealed && !game.opponentRevealed && !game.outcome)
+  const opponentLabel = (color: Color) => hiddenOpponent ? 'Скрытый соперник' :
+    (game.mode !== 'engines' ? game.config.ultimate ? 'Победитель · Stockfish 19' : game.config.opponent?.name : undefined) ??
+      engineName(engineFor(game, color))
+  function strengthLabel(color: Color) {
+    const config = color === 'b' && game.blackConfig ? game.blackConfig : game.config
+    if (config.max) return 'Макс.'
+    if (config.targetElo != null) {
+      const tuning = targetStrength(getEngine(engineFor(game, color)), config.targetElo)
+      return tuning.strict ? tuning.applied : 'Цель ' + config.targetElo + ' Elo · приблизительно'
+    }
+    if (config.difficulty != null) return difficultyLabels[config.difficulty] ?? ''
+    const range = strengthRange(getEngine(engineFor(game, color)))
+    if (!range || config.elo < range.min || config.elo > range.max) return ''
+    return range.unit === 'UCI Elo' ? 'UCI Elo ' + config.elo : range.unit === 'уровни модели Maia' ? 'Maia ' + config.elo : ''
+  }
+  const currentDecision = game.plies[current - 1]?.decision
   const clockRow = (color: Color) => <div className={'player-line duel-player ' + (board.turn() === color && !game.outcome ? 'turn' : '')}>
     <span className={'player-piece ' + color}>{manualSide(color) ? <Piece code={color + 'K'} /> :
-      ['stockfish','maia'].includes(engineFor(game, color)) ? <img src={'/brand/' + engineFor(game, color) + '.svg'} alt="" /> : <Cpu size={19} />}</span><div className="duel-identity"><strong>{manualSide(color) ? name : engineName(engineFor(game, color))}</strong>
-      <small>{sideName(color)}{!manualSide(color) ? ' · ' + (game.config.max ? 'Макс.' : '≈ ' + game.config.elo) : ''}</small></div>
+      !hiddenOpponent && ['stockfish','maia'].includes(engineFor(game, color)) ? <img src={'/brand/' + engineFor(game, color) + '.svg'} alt="" /> : <Cpu size={19} />}</span><div className="duel-identity"><strong>{manualSide(color) ? name : opponentLabel(color)}</strong>
+      <small>{[sideName(color), !manualSide(color) && !hiddenOpponent && strengthLabel(color)].filter(Boolean).join(' · ')}</small></div>
     <div className="captured" aria-label="Взятые фигуры">{captures.filter(move => move.color === color).map(move =>
       <span key={move.before}><Piece code={opposite(color) + move.captured!.toUpperCase()} /></span>)}
       {material(color) > material(opposite(color)) && <small>+{material(color) - material(opposite(color))}</small>}</div>
@@ -217,8 +335,6 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
     {game.config.minutes > 0 && <DuelClock game={game} turn={board.turn()} color={color} />}</div>
   const sidePanel = showPanel && mode !== 'minimal' && !focus
   const actions = <div className="game-tools row wrap">
-    <IconButton title="Отменить ход" action={() => step(-1, 2)} disabled={!last}><Undo2 size={17} /></IconButton>
-    <IconButton title="Повторить ход" action={() => step(1, 2)} disabled={!game.future.length}><Redo2 size={17} /></IconButton>
     <IconButton title="Перезапустить" action={() => game.outcome ? newRound(false) : setConfirm('restart')}><RotateCcw size={17} /></IconButton>
     <IconButton title="Сменить сторону" action={() => game.outcome ? newRound(true) : setConfirm('side')}><ArrowDownUp size={17} /></IconButton>
     <IconButton title="Сдаться" disabled={Boolean(game.outcome)} action={() => setConfirm('resign')}><Flag size={17} /></IconButton>
@@ -227,7 +343,7 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
   </div>
   const modeTitle = game.mode === 'engines' ? 'Движок против движка' : game.mode === 'manual' ? 'Ручная партия' : 'Игра против движка'
   return <><PageHeader title={modeTitle} subtitle={(game.mode === 'manual' ? '' : game.mode === 'engines' ?
-    engineName(engineFor(game, 'w')) + ' · ' + engineName(engineFor(game, 'b')) + ' · ' : engineName(game.config.engine) + ' · ') +
+    engineName(engineFor(game, 'w')) + ' · ' + engineName(engineFor(game, 'b')) + ' · ' : opponentLabel(opposite(game.config.player)) + ' · ') +
     (game.config.minutes ? game.config.minutes + ' + ' + game.config.increment : 'Без времени')}>
     <select aria-label="Вид партии" value={mode} onChange={e => { setMode(e.target.value); setTab(e.target.value === 'lab' ? 'analysis' : 'moves') }}>
       <option value="classic">Классическая игра</option><option value="lab">Лаборатория</option><option value="minimal">Минимализм</option></select>
@@ -243,9 +359,39 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
           <Board fen={fen} flip={flip} last={history[current - 1]?.lan} canMove={canPlay} playMove={onMove} arrows={arrows} marked={marked}
             pgn={() => gamePgn(game)} capture={Boolean(history[current - 1]?.captured && current === last)} /></div>
         {clockRow(flip ? 'b' : 'w')}
-        <BoardNav current={current} last={last} navigate={n => setAt(n === last ? null : n)} flip={turnBoard}>
-          <IconButton title={game.paused ? 'Продолжить' : 'Пауза'} disabled={Boolean(game.outcome)} action={pauseToggle}>{game.paused ? <Play size={17} /> : <Pause size={17} />}</IconButton>
-        </BoardNav>
+        {game.config.ultimate && <div className="game-history-navigation small">
+          <strong>{ultimatePresets[game.config.ultimate].name}</strong>
+          <small className="muted"> · {ultimateLimits(game.config.ultimate, settings.limits, game.config.minutes)}</small>
+        </div>}
+        <div className="game-history-navigation" aria-label="Просмотр истории" role="group">
+          <small className="muted">Просмотр истории</small>
+          <BoardNav current={current} last={last} navigate={n => setAt(n === last ? null : n)} flip={turnBoard} />
+        </div>
+        <section ref={controls} className="game-controls stack" aria-label="Управление партией">
+          <div className="row wrap">
+            <button className="secondary" title="Последний полуход · Z" aria-keyshortcuts="Z" disabled={!last} onClick={() => step(-1, 1)}><Undo2 size={15} /> Отменить полуход</button>
+            <button className="secondary" title="Два полухода · X" aria-keyshortcuts="X" disabled={last < 2} onClick={() => step(-1, 2)}>Отменить два полухода</button>
+            <button className="secondary" title="Повторить один отменённый полуход · Y" aria-keyshortcuts="Y" disabled={!game.future.length} onClick={() => step(1, 1)}><Redo2 size={15} /> Повторить полуход</button>
+            <button className="secondary" title="Изменить текущую партию · J" aria-keyshortcuts="J" disabled={current === last} onClick={resumeAt}>Продолжить с этой позиции</button>
+            <button className="secondary" title="Создать отдельную партию · B" aria-keyshortcuts="B" onClick={() => openBranch()}><GitBranch size={15} /> Создать ветку</button>
+          </div>
+          <div className="row wrap">
+            <button className="secondary" title="Управление часами и расчётом" disabled={Boolean(game.outcome)} onClick={pauseToggle}>
+              {game.paused ? <Play size={15} /> : <Pause size={15} />}{game.paused ? 'Продолжить партию' : 'Пауза партии'}</button>
+            {game.mode !== 'manual' && <>
+              <button className="secondary" title="Перехватить один ответ движка" disabled={Boolean(game.outcome) || current !== last || !engineOwnsTurn(game)}
+                onClick={() => takeControl(false)}>Сделать ход за ИИ</button>
+              <button className="secondary" title="Заменить последний или выбранный ход движка" disabled={replaceAt < 0}
+                onClick={() => takeControl(false, true)}>Заменить ход ИИ</button>
+              <button className="secondary" title="Управлять обеими сторонами · M" aria-keyshortcuts="M" aria-pressed={Boolean(game.manualBoth)}
+                disabled={Boolean(game.outcome) || current !== last || game.manualBoth} onClick={() => takeControl(true)}>Играть за обе стороны</button>
+              <button className="secondary" title="Возобновить управление движком · M" disabled={!game.manualTurn && !game.manualBoth}
+                onClick={returnControl}>Вернуть управление компьютеру</button>
+              <button className="text-button" disabled={!thinking} onClick={() => moveEngineNow(game)}>Ход сейчас</button>
+            </>}
+          </div>
+          {(game.manualTurn || game.manualBoth) && <small className="accent" role="status">{game.manualBoth ? 'Ручное управление обеими сторонами' : 'Ручное управление следующим ходом ИИ'}</small>}
+        </section>
         {!sidePanel && actions}
       </div>
       {sidePanel && <><SplitGrip /><section className="panel stack duel-panel">
@@ -257,8 +403,34 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
         <div className={'game-state' + (game.outcome ? ' finish-state ' + (game.outcome.winner === game.config.player ? 'victory' : game.outcome.winner ? 'defeat' : 'draw') : '')}><strong>{game.outcome ? finishText(game) : current !== last ? 'Просмотр истории' : game.paused ? 'Пауза' : game.manualTurn ? 'Ручной ход за ИИ' : canPlay ? 'Ваш ход' : 'Движок думает'}</strong>
           <small>{game.outcome?.reason ?? (game.paused ? 'Партия сохранена' : sideName(board.turn()) + ' ходят')}</small></div>
         {error && <p className="error">{error}</p>}
+        {thinking && <EngineTurnStatus id={game.id} />}
+        {failure && <div className="game-state stack" role="alert">
+          <strong>Технический сбой · полуход {failure.ply + 1}</strong>
+          <small>{failure.engine}{failure.version ? ' · ' + failure.version : ''} · {engineStages[failure.task?.stage ?? ''] ?? 'Получение хода'}</small>
+          <small>{failure.reason} · {failure.recovery}</small>
+          {failure.task && <small>PID {failure.task.pid ?? '—'} · ожидание {failure.task.elapsedMs} мс · таймаут этапа {failure.task.timeoutMs ?? '—'} мс</small>}
+          <div className="row wrap">
+            <button className="secondary" disabled={Boolean(game.outcome)} onClick={() => update({ ...game, technicalFailure: undefined, paused: false, anchor: game.anchor ?? Date.now(), viewPly: null })}>Повторить ход</button>
+            <button className="text-button" disabled={Boolean(game.outcome)} onClick={() => setEditing(true)}>Сменить движок</button>
+            <button className="text-button" disabled={Boolean(game.outcome)} onClick={() => takeControl(false)}>Сделать ход вручную</button>
+            <button className="text-button" onClick={() => void copyText(JSON.stringify(failure, null, 2)).catch(err => fail(String(err)))}>Копировать отчёт об ошибке</button>
+          </div>
+          {failure.log?.length ? <details><summary>Последние сообщения UCI</summary><pre className="uci-log">{[...failure.log].reverse().map(line => line.direction + ' ' + line.message).join('\n')}</pre></details> : null}
+        </div>}
         {pending && <p className="muted">Проверяем ход…</p>}
-        {game.bookState && <small className="muted" title={game.bookState.name}>{{
+        {hiddenOpponent && <button className="text-button" onClick={() => update({ ...game, opponentRevealed: true })}>Раскрыть соперника</button>}
+        {!hiddenOpponent && game.config.opponent && <small className="muted">{engineName(game.config.engine)} · {game.config.profile}
+          {game.config.opponent.adjustment ? ' · ' + game.config.opponent.adjustment : ''}</small>}
+        <PracticeProgress game={game} />
+        {!hiddenOpponent && currentDecision && <details className="small"><summary>Почему соперник сыграл этот ход?</summary>
+          <p className="muted small">{describeChoice(currentDecision)}</p>
+          <small>Расчёт {currentDecision.searchMs ?? '—'} мс · дополнительная пауза {currentDecision.delayMs ?? '—'} мс
+            {currentDecision.allowedLoss != null ? ' · допуск ' + currentDecision.allowedLoss + ' сп.' : ''}</small>
+          {currentDecision.considered?.map(row => <div className="record-line" key={row.uci}><span>{row.uci}</span>
+            <small>{row.score ?? '—'} · потеря {row.loss ?? '—'} · характер {row.fit ?? '—'}{row.probability == null ? '' : ' · Maia ' + (row.probability * 100).toFixed(1) + '%'}</small></div>)}
+          <CoachButton context={gameContext(game, current)} prompt="Почему соперник выбрал этот ход и как он связан с характером?" register={false} />
+        </details>}
+        {!hiddenOpponent && game.bookState && <small className="muted" title={game.bookState.name}>{{
           book: 'В дебютной книге', transposition: 'Возврат в книгу через транспозицию', out: 'Выход из теории', engine: 'Самостоятельный расчёт'
         }[game.bookState.kind]}{game.bookState.name ? ' · ' + game.bookState.name : ''}</small>}
         <div className="workspace-tabs" role="tablist" aria-label="Панели партии">{[['moves', 'Ходы'], ['analysis', 'Анализ'], ['assistant', 'Подсказки']].map(([id, title]) =>
@@ -269,26 +441,16 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
           {!history.length && <span className="muted">Ходы появятся здесь</span>}</div>}
         {actions}
         <div className="row wrap game-quick-actions">
-          <button className="text-button" disabled={!last} onClick={() => step(-1, 1)}>Отменить полуход</button>
-          <button className="text-button" disabled={!game.future.length} onClick={() => step(1, 1)}>Вернуть полуход</button>
-          <button className="text-button" disabled={Boolean(game.outcome)} onClick={() => setEditing(true)}>Соперник</button>
-          {current !== last && <button className="secondary" onClick={() => openBranch(true)}>Продолжить с этой позиции</button>}
+          <button className="text-button" disabled={Boolean(game.outcome) || hiddenOpponent} onClick={() => setEditing(true)}>Соперник</button>
         </div>
         {!game.outcome && current === last && <div className="row wrap game-quick-actions">
-          <button className="secondary" disabled={!engineOwnsTurn(game)} onClick={() => {
-            interruptGame(game.id)
-            update({ ...game, manualTurn: true, unrated: true, paused: false, anchor: game.anchor ?? Date.now() })
-          }}>Сделать ход за ИИ</button>
-          {game.manualTurn && <button className="secondary" onClick={() => update({ ...game, manualTurn: false })}>Вернуть управление</button>}
-          <button className="text-button" disabled={!thinking} onClick={() => moveEngineNow(game)}>Ход сейчас</button>
           <button className="text-button" disabled={!thinking} onClick={() => interruptGame(game.id)}>Пересчитать</button>
           <button className="text-button" onClick={() => {
             interruptGame(game.id)
-            update({ ...pause(game), config: { ...game.config, player: opposite(game.config.player) }, manualTurn: false, unrated: true })
+            update({ ...pause(game), config: { ...game.config, player: opposite(game.config.player) }, manualTurn: false, manualBoth: false, unrated: true, intervened: true })
             turnBoard()
           }}>Передать сторону</button>
         </div>}
-        {game.paused && !game.outcome && <button className="primary" onClick={pauseToggle}><Play size={16} /> Продолжить</button>}
         {game.outcome && <button className="primary" onClick={() => newRound(true)}><RotateCcw size={16} /> Реванш</button>}
         {!game.outcome && board.turn() === game.config.player && claimReason(board) &&
           <button className="secondary" onClick={() => update({ ...pause(game), outcome: { reason: claimReason(board) } })}>Заявить ничью</button>}
@@ -307,6 +469,7 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
           <div className="row between"><h3>Помощник</h3>{guide.evaluation && <span className="mono accent">{displayScore(liveLines[0], board.turn() === 'w' ? 1 : -1)}</span>}</div>
           {guide.best && <button className="secondary" disabled={!canPlay} onClick={() => {
             setHint(true)
+            if (!hint) update({ ...game, hintsUsed: (game.hintsUsed ?? 0) + 1 })
             if (!live) void engineSearch('coach', { fen, timeMs: 240, multiPv: 1 }).then(result => setLive(result)).catch(err => fail(String(err)))
           }}><Lightbulb size={16} /> Лучший ход</button>}
           {(hint || guide.candidates) && liveLines.slice(0, guide.candidates ? 3 : 1).map(line => <div key={line.pv[0]} className="pv-line">
@@ -344,11 +507,8 @@ function GameRoom({ game, openSetup, focus, concentrate }: GameLayout & { game: 
     </div></Dialog>}
     {oldLine && <Dialog title="Прежнее продолжение" close={() => setOldLine(undefined)}><div className="modal-body stack">
       <p>Сохранить отменённые ходы в отдельной ветке?</p>
-      <button className="primary" onClick={() => {
-        useLab.getState().put('games', archiveFuture(game))
-        commit(oldLine, true); setOldLine(undefined)
-      }}>Сохранить ветку и сыграть</button>
-      <button className="secondary" onClick={() => { commit(oldLine, true); setOldLine(undefined) }}>Сыграть без ветки</button>
+      <button className="primary" onClick={() => resolveContinuation(true)}>{oldLine === 'resume' ? 'Сохранить ветку и продолжить' : 'Сохранить ветку и сыграть'}</button>
+      <button className="secondary" onClick={() => resolveContinuation(false)}>{oldLine === 'resume' ? 'Продолжить без ветки' : 'Сыграть без ветки'}</button>
     </div></Dialog>}
     {settingsOpen && <Dialog title="Шахматный помощник" close={() => setSettingsOpen(false)}><div className="stack modal-body">
       {Object.entries(guideLabels).map(([key, label]) => <Toggle key={key} label={label} value={guide[key as keyof Guide]}

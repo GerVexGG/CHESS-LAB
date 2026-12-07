@@ -1,8 +1,10 @@
 import type { Color } from 'chess.js'
 import type { CoachProvider } from './coach-types'
+import type { ChoiceEvidence, OpponentPolicy, TrainingGame } from './opponent-types'
+import type { PersonalityWeights } from './personalities'
 import type { Appearance, pieceSets, themes } from '../ui/appearance'
 
-export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare' | 'engines' | 'aiCoach'
+export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare' | 'engines' | 'aiCoach' | 'opponents'
 export type EngineId = string
 export type UciValue = string | boolean | number
 export type UciOption = { name: string; kind: 'check' | 'spin' | 'combo' | 'string' | 'button'; default?: string | null; min?: number | null; max?: number | null; choices: string[] }
@@ -14,8 +16,10 @@ export type EngineEntry = {
   oneShot?: boolean;
   category?: string; version?: string; license?: string; source?: string; bytes?: number; favorite?: boolean; startupMs?: number;
   managed?: boolean; qualified?: boolean; protocolOptions?: string[];
+  verificationFingerprint?: string;
   versions?: Pick<EngineEntry, 'version' | 'name' | 'exe' | 'weights' | 'bytes' | 'source' | 'qualified' | 'protocolOptions' | 'startupMs'>[];
-  diagnostic?: { at: number; error?: string; identity?: EngineIdentity; moves?: string[] };
+  calibratedStrength?: { min: number; max: number; unit: string };
+  diagnostic?: { at: number; error?: string; identity?: EngineIdentity; moves?: string[]; fingerprint?: string; invalidated?: string };
 }
 export type ResourceLimits = { threads: number; memory: number; parallel: number; idleSeconds: number }
 export type LlmSettings = {
@@ -26,6 +30,10 @@ export type LlmSettings = {
 }
 export type BookVisit = { id: string; times: number; moves: Record<string, number> }
 export type Style = { aggression: number; exchange: number; sacrifice: number; openness: number; risk: number; mistakes: number; speed: number }
+export type Pace = { mode: 'instant' | 'fast' | 'human' | 'measured' | 'custom'; min?: number; max?: number }
+export type EngineFailure = { id: string; gameId: string; ply: number; at: number; engine: string; version?: string;
+  reason: string; recovery: string; task?: { stage: string; pid?: number; elapsedMs: number; timeoutMs?: number };
+  log?: { direction: string; message: string }[] }
 export type GameConfig = {
   player: Color; engine: EngineId; elo: number; depth: number; think: number; threads: number; hash: number;
   minutes: number; increment: number; profile: string; style: Style; max: boolean; repertoire: string; blackEngine?: EngineId;
@@ -34,12 +42,16 @@ export type GameConfig = {
   nativeOptions?: Record<string, UciValue>; blackNativeOptions?: Record<string, UciValue>;
   engineName?: string; blackEngineName?: string;
   humanGuard?: boolean;
+  opponent?: OpponentPolicy; nodeLimit?: number;
+  personality?: PersonalityWeights; pace?: Pace; difficulty?: number; ultimate?: 'fast' | 'balanced' | 'deep' | 'unlimited';
+  targetElo?: number;
+  freezeOnFailure?: boolean;
 }
 export type OpponentPreset = { id: string; name: string; config: GameConfig; mode: PlayMode }
 export type Clock = Record<Color, number>
 export type PlayMode = 'versus' | 'manual' | 'engines'
 export type MoveSource = 'player' | 'engine' | 'override' | 'expedited' | 'book'
-export type Ply = { uci: string; spent: number; clock: Clock; source?: MoveSource }
+export type Ply = { uci: string; spent: number; clock: Clock; source?: MoveSource; decision?: ChoiceEvidence }
 export type AnalysisBranch = { id: string; parent: string; at: number; moves: string[]; label: string }
 export type PgnNote = { branch: string; ply: number; comments: string[]; nags: string[]; clock?: string }
 export type AnalysisDocument = { fen: string; moves: string[]; gameId?: string; at?: number; branches?: AnalysisBranch[]; branch?: string; depth?: number; count?: number; live?: boolean; report?: Review; flip?: boolean; annotations?: PgnNote[] }
@@ -51,8 +63,11 @@ export type Game = {
   id: string; fen: string; plies: Ply[]; future: Ply[]; config: GameConfig; paused: boolean; anchor: number | null;
   clock: Clock; elapsed: number; turnElapsed?: number; created: number; updated: number; outcome?: { reason: string; winner?: Color };
   imported?: boolean; headers?: Record<string, string>; favorite: boolean; tags: string[]; notes: string
-  title?: string; parent?: { id: string; ply: number }; mode?: PlayMode; manualTurn?: boolean; unrated?: boolean;
+  title?: string; parent?: { id: string; ply: number }; mode?: PlayMode; manualTurn?: boolean; manualBoth?: boolean;
+  unrated?: boolean; intervened?: boolean;
   guide?: Guide; panel?: boolean; viewPly?: number | null;
+  training?: TrainingGame; opponentRevealed?: boolean; hintsUsed?: number; blackConfig?: GameConfig;
+  technicalFailure?: string;
   bookState?: { kind: 'book' | 'out' | 'transposition' | 'engine'; name?: string };
   pgn?: { original: string; notes: PgnNote[]; branches: AnalysisBranch[] }
 }
@@ -75,7 +90,9 @@ export type OpeningProgress = { id: string; favorite: boolean; repertoire: boole
 export type Position = { id: string; fen: string; name: string; at: number }
 export type EndgameResult = { id: string; lesson: string; at: number; success: boolean }
 export type EngineLine = { depth: number; centipawns: number | null; mate: number | null; pv: string[] }
-export type EngineResult = { bestMove: string | null; lines: EngineLine[]; identity?: EngineIdentity; pid?: number; reused?: boolean; startupMs?: number }
+export type EngineResult = { bestMove: string | null; lines: EngineLine[]; identity?: EngineIdentity; pid?: number; reused?: boolean; startupMs?: number;
+  policy?: { uci: string; probability: number }[]; nodes?: number; nps?: number; memoryBytes?: number; recovered?: boolean;
+  tbHits?: number; personalityApplied?: boolean }
 export type Label = 'Лучший ход' | 'Отличный ход' | 'Хороший ход' | 'Неточность' | 'Ошибка' | 'Грубая ошибка'
 export type MoveReview = {
   ply: number; fen: string; move: string; san: string; color: Color; loss: number; label: Label;

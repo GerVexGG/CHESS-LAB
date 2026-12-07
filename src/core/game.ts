@@ -77,12 +77,14 @@ export function moveGame(game: Game, uci: string, now = Date.now(), source?: Mov
   const spent = game.anchor === null ? 0 : Math.max(0, now - game.anchor)
   const next = game.config.minutes ? { ...clock, [side]: clock[side] + game.config.increment * 1000 } : clock
   const outcome = automaticOutcome(board)
-  return { ...game, plies: [...game.plies, { uci, clock: next, spent: (game.turnElapsed ?? 0) + spent, source }], future: [], clock: next, turnElapsed: 0,
+  return { ...game, plies: [...game.plies, { uci, clock: next, spent: (game.turnElapsed ?? 0) + spent, source }], future: [], clock: next, turnElapsed: 0, technicalFailure: undefined, viewPly: null,
     manualTurn: false, unrated: game.unrated || source === 'override' || source === 'expedited' || undefined,
+    intervened: game.intervened || source === 'override' || source === 'expedited' || undefined,
     updated: now, elapsed: game.elapsed + spent, anchor: outcome ? null : now, paused: Boolean(outcome), outcome }
 }
 
 export function stepGame(game: Game, direction: -1 | 1, now = Date.now(), amount?: number): Game {
+  if (direction === -1 ? !game.plies.length : !game.future.length) return game
   let plies = [...game.plies]
   let future = [...game.future]
   if (direction === -1) {
@@ -92,8 +94,12 @@ export function stepGame(game: Game, direction: -1 | 1, now = Date.now(), amount
     plies = [...plies, ...future.splice(0, Math.min(amount ?? 2, future.length))]
   }
   const outcome = automaticOutcome(replay(game.fen, plies.map(p => p.uci)))
-  return { ...game, plies, future, outcome, paused: true, anchor: null, turnElapsed: 0, manualTurn: false, viewPly: null,
-    clock: plies.at(-1)?.clock ?? clockStart(game.config), elapsed: plies.reduce((sum, ply) => sum + ply.spent, 0), updated: now }
+  const samples = game.training?.samples?.filter(row => row.ply <= plies.length)
+  const best = samples?.reduce<{ ply: number; cp: number } | undefined>((result, row) => !result || row.cp > result.cp ? row : result, undefined)
+  return { ...game, plies, future, outcome, paused: true, anchor: null, turnElapsed: 0, manualTurn: false, viewPly: null, technicalFailure: undefined,
+    unrated: true, intervened: true, bookState: undefined,
+    training: game.training && { ...game.training, samples, bestCp: best?.cp, bestAt: best?.ply },
+    clock: plies.at(-1)?.clock ?? game.training?.startClock ?? clockStart(game.config), elapsed: plies.reduce((sum, ply) => sum + ply.spent, 0), updated: now }
 }
 
 export function formatClock(ms: number) {
@@ -111,8 +117,10 @@ export function gamePgn(game: Game) {
   board.setHeader('Event', tag(header.Event ?? 'CHESS LAB'))
   const side = (color: Color) => {
     if (game.mode === 'manual' || game.mode !== 'engines' && game.config.player === color) return 'Вы'
-    const engine = game.mode === 'engines' && color === 'b' ? game.config.blackEngine ?? game.config.engine : game.config.engine
-    const name = game.mode === 'engines' && color === 'b' ? game.config.blackEngineName : game.config.engineName
+    if (game.config.opponent?.concealed && !game.opponentRevealed && !game.outcome) return 'Скрытый соперник'
+    const engine = game.mode === 'engines' && color === 'b' ? game.blackConfig?.engine ?? game.config.blackEngine ?? game.config.engine : game.config.engine
+    const name = game.mode === 'engines' && color === 'b' ? game.blackConfig?.opponent?.name ?? game.config.blackEngineName :
+      game.config.opponent?.name ?? game.config.engineName
     return name ?? (engine === 'maia' ? 'Maia Chess' : engine === 'stockfish' ? 'Stockfish' : engine)
   }
   board.setHeader('White', tag(header.White ?? side('w')))

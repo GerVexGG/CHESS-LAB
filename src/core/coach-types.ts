@@ -1,10 +1,12 @@
 import type { Color } from 'chess.js'
+import type { ChoiceEvidence } from './opponent-types'
 
 export type CoachMode = 'quick' | 'deep' | 'guided' | 'analysis' | 'opening' | 'review'
 export type CoachProvider = 'smart' | 'ai' | 'hybrid' | 'off'
 export type CoachContext = {
   scope: string; label: string; start: string; moves: string[]; ply?: number; gameId?: string; openingId?: string;
   other?: { start: string; moves: string[]; label: string }; training?: { label: string; hidden: boolean; solution?: string[] };
+  opponent?: { name: string; engine: string; profile: string; modelRating: number; book?: string; decision?: ChoiceEvidence };
 }
 export type Fact = {
   id: string; source: 'rules' | 'position' | 'heuristic' | 'stockfish' | 'maia3' | 'catalog' | 'archive' | 'exercise';
@@ -12,7 +14,7 @@ export type Fact = {
 }
 export type Candidate = {
   id: string; uci: string[]; san: string[]; score?: string; cp?: number; mate?: number | null; depth?: number;
-  loss?: number; maiaRank?: number; source: 'stockfish' | 'exercise' | 'rule';
+  loss?: number; maiaRank?: number; maiaProbability?: number; naturalness?: string; styleFit?: number; source: 'stockfish' | 'exercise' | 'rule';
 }
 export type FactPacket = {
   fen: string; node: string; turn: Color; context: CoachContext; facts: Fact[]; candidates: Candidate[];

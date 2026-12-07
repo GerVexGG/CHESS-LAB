@@ -1,6 +1,6 @@
 [package]
 name = "chess-lab"
-version = "1.4.0-dev"
+version = "1.6.2-dev"
 edition = "2021"
 description = "CHESS LAB"
 
@@ -21,7 +21,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json"] }
 tokio = { version = "1", features = ["rt", "time"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_ProcessStatus"] }
 
 [profile.release]
 strip = true

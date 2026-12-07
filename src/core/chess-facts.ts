@@ -2,6 +2,9 @@ import { Chess, SQUARES, type Square } from 'chess.js'
 import { replay, play, START, sideName, opposite } from './chess'
 import { inspectPosition, moveReasons } from './position-report'
 import { displayScore, engineSearch, score } from './engine'
+import { humanFinding, humanPolicy } from './human-moves'
+import { describeChoice, moveTraits, stylePreference } from './opponents'
+import { useLab } from './store'
 import { identifyOpening, loadOpenings, openingGuide, openingIndex, openingName } from './study'
 import type { Candidate, CoachContext, CoachMode, Fact, FactPacket } from './coach-types'
 import type { EngineLine, Game, Opening, Review } from './types'
@@ -88,6 +91,12 @@ export function positionFacts(context: CoachContext, mode: CoachMode): FactPacke
     if (detail) add('last-position', 'position', detail.lines.join(' '), [last.from, last.to, ...detail.centerGained])
   }
   if (context.training) add('exercise', 'exercise', context.training.label)
+  if (!packet.hidden && context.opponent) {
+    const opponent = context.opponent
+    add('opponent-config', 'archive', 'Соперник · ' + opponent.name + ' · ' + opponent.engine + ' · характер «' + opponent.profile + '».')
+    if (opponent.book) add('opponent-book', 'archive', 'Книга на последнем ходе · ' + opponent.book + '.')
+    if (opponent.decision) add('opponent-choice', 'archive', 'Журнал фактического выбора · ' + describeChoice(opponent.decision) + '.')
+  }
   const castles = legal.filter(move => /^O-O/.test(move.san))
   if (!packet.hidden) add('castle', 'rules', 'Доступные сейчас рокировки · ' + list(castles.map(move => move.san)) + '.')
   for (const army of [view.white, view.black]) {
@@ -195,12 +204,21 @@ export async function calculateFacts(packet: FactPacket, mode: CoachMode, reques
   if (mode === 'analysis') {
     signal.throwIfAborted()
     try {
-      const maia = await engineSearch('coach-tool', { ...request, engine: 'maia3', multiPv: 8, elo: 1500 })
+      const profile = useLab.getState().games.find(row => row.id === packet.context.gameId)?.config
+      const elo = packet.context.opponent?.modelRating ?? 1500
+      const maia = await humanPolicy('coach-tool', board, { ...request, elo }, 'maia3', () => !signal.aborted)
       packet.candidates.forEach(row => {
-        const rank = maia.lines.findIndex(line => line.pv[0] === row.uci[0])
-        if (rank >= 0) row.maiaRank = rank + 1
+        const move = maia.find(move => move.uci === row.uci[0])
+        if (move) {
+          row.maiaRank = move.rank
+          row.maiaProbability = move.probability
+          row.naturalness = humanFinding(row.loss ?? 0, move.rank).label
+        }
+        const traits = moveTraits(board, row.uci[0])
+        if (traits && profile && packet.context.opponent) row.styleFit = Math.round(stylePreference(profile.style, traits))
       })
-      if (maia.lines.length) addFact(packet, 'human', 'maia3', 'Maia-3 · порядок ' + maia.lines.length + ' кандидатов при модельном Elo 1500. Ранг описывает предпочтение, проценты не публикуются.')
+      if (maia.length) addFact(packet, 'human', 'maia3', 'Maia-3 · ' + maia.length + ' кандидатов при входном Elo ' + elo +
+        (maia[0].probability != null ? '. Числа описывают распределение модели по легальным ходам.' : '. Доступны ранги UCI.'))
     } catch (error) { if (!signal.aborted) packet.warnings.push('Ранги Maia-3 недоступны: ' + String(error)) }
   }
 }

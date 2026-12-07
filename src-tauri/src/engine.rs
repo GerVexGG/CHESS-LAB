@@ -45,6 +45,7 @@ struct ActiveTask {
     nodes: Option<u64>,
     nps: Option<u64>,
     stage: String,
+    timeout_ms: Option<u64>,
     #[serde(skip)]
     started: Instant,
 }
@@ -337,6 +338,11 @@ pub struct Search {
     ollama_address: Option<String>,
     idle_seconds: Option<u64>,
     one_shot: Option<bool>,
+    human_policy: Option<bool>,
+    nodes: Option<u32>,
+    cold_start: Option<bool>,
+    maximum: Option<bool>,
+    infinite: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -349,6 +355,12 @@ struct Line {
 }
 
 #[derive(Serialize)]
+struct PolicyMove {
+    uci: String,
+    probability: f64,
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResult {
     best_move: Option<String>,
@@ -357,6 +369,13 @@ pub struct SearchResult {
     pid: u32,
     reused: bool,
     startup_ms: u128,
+    policy: Vec<PolicyMove>,
+    nodes: Option<u64>,
+    nps: Option<u64>,
+    memory_bytes: Option<usize>,
+    recovered: bool,
+    tb_hits: Option<u64>,
+    personality_applied: bool,
 }
 
 struct EngineProcess {
@@ -366,6 +385,23 @@ struct EngineProcess {
 }
 
 impl EngineProcess {
+    fn memory(&self) -> Option<usize> {
+        #[cfg(windows)]
+        {
+            use std::{mem::size_of, os::windows::io::AsRawHandle};
+            use windows_sys::Win32::System::ProcessStatus::{
+                K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+            };
+            let mut info = PROCESS_MEMORY_COUNTERS::default();
+            let bytes = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+            let ok =
+                unsafe { K32GetProcessMemoryInfo(self.child.as_raw_handle(), &mut info, bytes) };
+            if ok != 0 {
+                return Some(info.WorkingSetSize);
+            }
+        }
+        None
+    }
     fn new(child: Child) -> Self {
         #[cfg(windows)]
         let job = ProcessJob::attach(&child).ok();
@@ -561,7 +597,16 @@ fn search(
         .into());
     }
     validate_windows_exe(&path)?;
-    let mut command = Command::new(&path);
+    let human_policy = adapter == "maia3" && req.human_policy == Some(true);
+    let mut command = if human_policy {
+        let mut python = Command::new("python");
+        python
+            .arg("-u")
+            .arg(crate::resources::Resources::workspace().join("scripts/maia-policy.py"));
+        python
+    } else {
+        Command::new(&path)
+    };
     command
         .current_dir(path.parent().unwrap())
         .stdin(Stdio::piped())
@@ -610,6 +655,9 @@ fn search(
                 .arg(weights)
                 .arg("--device")
                 .arg("cpu");
+            if human_policy {
+                command.arg("--use-uci-history");
+            }
         }
     }
     let _lease = engines.acquire(&req, cancelled)?;
@@ -644,7 +692,9 @@ fn search(
         req.multi_pv,
         req.elo,
         req.skill,
-        req.syzygy
+        req.syzygy,
+        human_policy,
+        req.maximum
     ])
     .to_string();
     let active_hash = engines
@@ -658,7 +708,7 @@ fn search(
         pool.retain_mut(|row| {
             row.since.elapsed() < row.ttl && matches!(row.flow.process.child.try_wait(), Ok(None))
         });
-        let found = if transient {
+        let found = if transient || req.cold_start == Some(true) {
             None
         } else {
             pool.iter()
@@ -674,45 +724,51 @@ fn search(
         found
     };
     let channel = req.channel.as_str();
-    let receive =
-        |flow: &mut EngineFlow, deadline: Instant, searching: bool| -> Result<String, String> {
-            loop {
-                if cancelled.load(Ordering::Acquire) {
-                    if searching {
-                        let _ = flow.send("stop", engines, channel);
-                    }
-                    return Err("cancelled".into());
+    let stage = |name: &str, timeout_ms: Option<u64>| {
+        if let Some(mut task) = task.and_then(|task| task.lock().ok()) {
+            task.stage = name.into();
+            task.timeout_ms = timeout_ms;
+        }
+    };
+    let receive = |flow: &mut EngineFlow,
+                   deadline: Option<Instant>,
+                   searching: bool|
+     -> Result<String, String> {
+        loop {
+            if cancelled.load(Ordering::Acquire) {
+                if searching {
+                    let _ = flow.send("stop", engines, channel);
                 }
-                if Instant::now() > deadline {
-                    if searching {
-                        let _ = flow.send("stop", engines, channel);
-                    }
-                    return Err("Движок не ответил вовремя.".into());
-                }
-                if searching && expedited.swap(false, Ordering::Relaxed) {
-                    flow.send("stop", engines, channel)?;
-                }
-                match flow.output.recv_timeout(Duration::from_millis(25)) {
-                    Ok(line) => {
-                        if !line.starts_with("info depth")
-                            || !line.contains(" multipv ")
-                            || line.contains(" multipv 1 ")
-                        {
-                            engines.record(channel, "←", &line);
-                        }
-                        return Ok(line);
-                    }
-                    Err(mpsc::RecvTimeoutError::Timeout) => (),
-                    Err(_) => return Err("Процесс движка завершился.".into()),
-                }
+                return Err("cancelled".into());
             }
-        };
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return Err("Движок не ответил вовремя.".into());
+            }
+            if searching && expedited.load(Ordering::Acquire) {
+                return Err("expedite".into());
+            }
+            match flow.output.recv_timeout(Duration::from_millis(25)) {
+                Ok(line) => {
+                    if !line.starts_with("info depth")
+                        || !line.contains(" multipv ")
+                        || line.contains(" multipv 1 ")
+                    {
+                        engines.record(channel, "←", &line);
+                    }
+                    return Ok(line);
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => (),
+                Err(_) => return Err("Процесс движка завершился.".into()),
+            }
+        }
+    };
     let ready = |flow: &mut EngineFlow, deadline: Instant| -> Result<(), String> {
         flow.send("isready", engines, channel)?;
-        while receive(flow, deadline, false)?.trim() != "readyok" {}
+        while receive(flow, Some(deadline), false)?.trim() != "readyok" {}
         Ok(())
     };
     if let Some(old) = cached.as_mut() {
+        stage("ready", Some(1800));
         if let Ok(mut label) = old.flow.log_channel.lock() {
             *label = channel.to_owned();
         }
@@ -730,12 +786,7 @@ fn search(
             cached = None;
         }
     }
-    let startup = Instant::now()
-        + Duration::from_secs(if matches!(adapter, "maia3" | "leela") {
-            45
-        } else {
-            12
-        });
+    stage("spawn", None);
     let (mut flow, mut identity) = if let Some(old) = cached {
         reused = true;
         (old.flow, old.identity)
@@ -748,12 +799,14 @@ fn search(
     let pid = flow.process.child.id();
     if let Some(mut state) = task.and_then(|task| task.lock().ok()) {
         state.pid = Some(pid);
-        state.stage = "uci".into();
     }
     if !reused {
+        let handshake_ms = if adapter == "maia3" { 35_000 } else { 10_000 };
+        stage("uci", Some(handshake_ms));
+        let handshake = Instant::now() + Duration::from_millis(handshake_ms);
         flow.send("uci", engines, channel)?;
         loop {
-            let output = receive(&mut flow, startup, false)?;
+            let output = receive(&mut flow, Some(handshake), false)?;
             if output.trim() == "uciok" {
                 break;
             }
@@ -791,19 +844,80 @@ fn search(
         );
         settings.insert("MultiPV".into(), json!(req.multi_pv.clamp(1, 8)));
         settings.insert("Ponder".into(), json!(false));
+        let mut strength_option = false;
         if let Some(elo) = req.elo {
             if identity.option("UCI_Elo").is_some()
                 && identity.option("UCI_LimitStrength").is_some()
             {
+                settings.retain(|name, _| {
+                    !["UCI_LimitStrength", "UCI_Elo"]
+                        .iter()
+                        .any(|key| key.eq_ignore_ascii_case(name))
+                });
                 settings.insert("UCI_LimitStrength".into(), json!(true));
                 settings.insert("UCI_Elo".into(), json!(elo));
+                strength_option = true;
             } else if adapter == "maia3" {
+                settings.retain(|name, _| {
+                    !["Elo", "SelfElo", "OppoElo"]
+                        .iter()
+                        .any(|key| key.eq_ignore_ascii_case(name))
+                });
+                for name in ["Elo", "SelfElo", "OppoElo"] {
+                    settings.insert(name.into(), json!(elo));
+                }
+                strength_option = true;
+            }
+        }
+        if !strength_option {
+            if let Some(skill) = req.skill {
+                settings.retain(|name, _| {
+                    !["UCI_LimitStrength", "UCI_Elo", "Skill Level"]
+                        .iter()
+                        .any(|key| key.eq_ignore_ascii_case(name))
+                });
+                settings.insert("UCI_LimitStrength".into(), json!(false));
+                settings.insert("Skill Level".into(), json!(skill));
+            }
+        }
+        if req.maximum == Some(true) {
+            settings.retain(|name, _| {
+                ![
+                    "UCI_LimitStrength",
+                    "UCI_Elo",
+                    "Skill Level",
+                    "LimitNps",
+                    "UCI_LimitNps",
+                    "Temperature",
+                    "TopP",
+                    "Elo",
+                    "SelfElo",
+                    "OppoElo",
+                    "PersonalityFile",
+                    "OwnBook",
+                ]
+                .iter()
+                .any(|key| key.eq_ignore_ascii_case(name))
+            });
+            settings.insert("UCI_LimitStrength".into(), json!(false));
+            if let Some(max) = identity.option("Skill Level").and_then(|option| option.max) {
+                settings.insert("Skill Level".into(), json!(max));
+            }
+            settings.insert("LimitNps".into(), json!(0));
+            settings.insert("UCI_LimitNps".into(), json!(false));
+            settings.insert("OwnBook".into(), json!(false));
+            if adapter == "maia3" {
+                settings.insert("Temperature".into(), json!("0"));
+                let elo = req.elo.unwrap_or(2500);
                 for name in ["Elo", "SelfElo", "OppoElo"] {
                     settings.insert(name.into(), json!(elo));
                 }
             }
-        } else if let Some(skill) = req.skill {
-            settings.insert("Skill Level".into(), json!(skill.min(20)));
+        }
+        if let Some(relative) = settings.get("PersonalityFile").and_then(Value::as_str) {
+            if !relative.is_empty() && !path.parent().unwrap().join(relative).is_file() {
+                settings.remove("PersonalityFile");
+            }
         }
         if let Some(folder) = req.syzygy.as_ref().filter(|p| Path::new(p).is_dir()) {
             settings.insert("SyzygyPath".into(), json!(folder));
@@ -827,33 +941,109 @@ fn search(
             }
         }
         flow.send("ucinewgame", engines, channel)?;
-        ready(&mut flow, startup)?;
+        let ready_ms = if matches!(adapter, "maia3" | "leela") {
+            55_000
+        } else {
+            15_000
+        };
+        stage(
+            if matches!(adapter, "maia3" | "leela") {
+                "weights"
+            } else {
+                "ready"
+            },
+            Some(ready_ms),
+        );
+        ready(&mut flow, Instant::now() + Duration::from_millis(ready_ms))?;
     }
     let startup_ms = started.elapsed().as_millis();
-    let duration = req.time_ms.clamp(30, 30_000);
+    let ultimate = req.engine == "stockfish"
+        && entry.is_none_or(|row| row.exe.is_none())
+        && req.maximum == Some(true);
+    let duration = req
+        .time_ms
+        .clamp(30, if ultimate { 300_000 } else { 30_000 });
     let mut position = format!("position fen {}", req.fen);
     if !req.moves.is_empty() {
         position.push_str(&format!(" moves {}", req.moves.join(" ")));
     }
     flow.send(&position, engines, channel)?;
-    let mut go = if maia {
+    let infinite = ultimate && req.infinite == Some(true);
+    let mut go = if infinite {
+        "go infinite".to_owned()
+    } else if maia {
         "go nodes 1".to_owned()
     } else if matches!(adapter, "leela" | "maia3") {
         format!("go movetime {duration}")
     } else {
-        format!("go depth {} movetime {duration}", req.depth.clamp(1, 35))
+        format!(
+            "go depth {} movetime {duration}",
+            req.depth.clamp(1, if ultimate { 128 } else { 35 })
+        )
     };
+    if let Some(nodes) = req.nodes.filter(|_| !maia && adapter == "uci") {
+        go.push_str(&format!(" nodes {}", nodes.clamp(1, 100_000_000)));
+    }
     if let Some(roots) = req.roots {
         go.push_str(&format!(" searchmoves {}", roots.join(" ")));
     }
     flow.send(&go, engines, channel)?;
-    if let Some(mut state) = task.and_then(|task| task.lock().ok()) {
-        state.stage = "search".into();
-    }
-    let deadline = Instant::now() + Duration::from_millis(u64::from(duration) + 5000);
+    let budget = u64::from(duration)
+        + if adapter == "leela" && !reused {
+            9000
+        } else {
+            1100
+        };
+    stage("search", (!infinite).then_some(budget));
+    let mut deadline = (!infinite).then(|| Instant::now() + Duration::from_millis(budget));
+    let mut stopping = false;
+    let mut recovered = false;
     let mut lines: BTreeMap<u32, Line> = BTreeMap::new();
+    let mut policy = Vec::new();
+    let mut nodes = None;
+    let mut nps = None;
+    let mut tb_hits = None;
+    let personality_applied = identity.option("PersonalityFile").is_some()
+        && entry
+            .and_then(|row| row.options.get("PersonalityFile"))
+            .and_then(Value::as_str)
+            .is_some_and(|file| {
+                !file.is_empty() && path.parent().is_some_and(|dir| dir.join(file).is_file())
+            })
+        && req.maximum != Some(true);
     loop {
-        let output = receive(&mut flow, deadline, true)?;
+        let output = match receive(&mut flow, deadline, !stopping) {
+            Ok(output) => output,
+            Err(error) if !stopping && (error == "expedite" || error.contains("вовремя")) => {
+                recovered = error != "expedite";
+                stopping = true;
+                let grace = if matches!(adapter, "leela" | "maia3") {
+                    3500
+                } else {
+                    1500
+                };
+                stage("stop", Some(grace));
+                flow.send("stop", engines, channel)?;
+                deadline = Some(Instant::now() + Duration::from_millis(grace));
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        if human_policy && policy.len() < 218 {
+            if let Some((uci, weight)) = output
+                .strip_prefix("info string labpolicy ")
+                .and_then(|data| data.split_once(' '))
+            {
+                if let Ok(probability) = weight.parse::<f64>() {
+                    if uci_move(uci) && (0.0..=1.0).contains(&probability) {
+                        policy.push(PolicyMove {
+                            uci: uci.into(),
+                            probability,
+                        });
+                    }
+                }
+            }
+        }
         if output.starts_with("info ") {
             let field = |name| {
                 output
@@ -862,6 +1052,9 @@ fn search(
                     .nth(1)
                     .and_then(|word| word.parse::<u64>().ok())
             };
+            nodes = field("nodes").or(nodes);
+            nps = field("nps").or(nps);
+            tb_hits = field("tbhits").or(tb_hits);
             if let Some(mut state) = task.and_then(|task| task.lock().ok()) {
                 state.depth = field("depth").or(state.depth);
                 state.nodes = field("nodes").or(state.nodes);
@@ -872,6 +1065,7 @@ fn search(
             lines.insert(index, line);
         }
         if output.starts_with("bestmove") {
+            let memory_bytes = flow.process.memory();
             let best_move = output
                 .split_whitespace()
                 .nth(1)
@@ -880,10 +1074,12 @@ fn search(
             let depth = lines.get(&1).map_or(0, |line| line.depth);
             if best_move.is_some()
                 && !transient
+                && !stopping
                 && generation == engines.generation.load(Ordering::Acquire)
                 && !cancelled.load(Ordering::Acquire)
             {
                 if let Ok(mut pool) = engines.idle.lock() {
+                    pool.retain(|row| row.key != key);
                     while !pool.is_empty()
                         && (pool.len() >= req.limits.parallel.clamp(1, 4) as usize
                             || pool.iter().map(|row| row.hash).sum::<u32>() + hash
@@ -911,6 +1107,13 @@ fn search(
                 pid,
                 reused,
                 startup_ms,
+                policy,
+                nodes,
+                nps,
+                memory_bytes,
+                recovered,
+                tb_hits,
+                personality_applied,
                 lines: lines
                     .into_values()
                     .filter(|line| line.depth == depth)
@@ -927,12 +1130,15 @@ pub async fn search_engine(
 ) -> Result<SearchResult, String> {
     let engines = state.inner().clone();
     let channel = request.channel.clone();
-    let game_channel = channel.strip_prefix("game:").is_some_and(|id| {
-        id.len() == 36
-            && id
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
-    });
+    let game_channel = channel
+        .strip_prefix("game:")
+        .or_else(|| channel.strip_prefix("tournament:"))
+        .is_some_and(|id| {
+            id.len() == 36
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+        });
     if !game_channel
         && !matches!(
             channel.as_str(),
@@ -944,6 +1150,11 @@ pub async fn search_engine(
                 | "compare-right"
                 | "diagnostic"
                 | "full-analysis"
+                | "human-analysis"
+                | "calibration"
+                | "imitation"
+                | "practice"
+                | "reliability"
         )
     {
         return Err("Неизвестный канал анализа.".into());
@@ -965,6 +1176,7 @@ pub async fn search_engine(
         nodes: None,
         nps: None,
         stage: "queue".into(),
+        timeout_ms: Some(45_000),
         started: Instant::now(),
     }));
     {
@@ -988,6 +1200,12 @@ pub async fn search_engine(
         )
         .await;
     tauri::async_runtime::spawn_blocking(move || {
+        let metadata = request
+            .entry
+            .as_ref()
+            .map(|row| row.name.as_str())
+            .unwrap_or(&request.engine)
+            .to_owned();
         let result = if external_gpu {
             Err("Ollama удерживает модель на GPU. Освободите модель в библиотеке.".into())
         } else {
@@ -1004,7 +1222,29 @@ pub async fn search_engine(
                 jobs.remove(&channel);
             }
         }
-        result
+        result.map_err(|reason| {
+            if reason == "cancelled" {
+                return reason;
+            }
+            let task = task.lock().ok().map(|row| {
+                let mut row = row.clone();
+                row.elapsed_ms = row.started.elapsed().as_millis();
+                row
+            });
+            let log = engines
+                .logs
+                .lock()
+                .map(|rows| {
+                    rows.iter()
+                        .rev()
+                        .filter(|line| line.channel == channel)
+                        .take(18)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            json!({"reason": reason, "engineName": metadata, "task": task, "log": log}).to_string()
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1036,6 +1276,112 @@ pub fn engine_status(state: State<'_, Engines>) -> [bool; 2] {
         state.stockfish().is_file(),
         state.lc0().is_file() && state.weights().is_file(),
     ]
+}
+
+#[tauri::command]
+pub async fn engine_fingerprints(
+    state: State<'_, Engines>,
+    entries: Vec<EngineEntry>,
+) -> Result<BTreeMap<String, String>, String> {
+    use sha2::{Digest, Sha256};
+    let engines = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        entries
+            .into_iter()
+            .take(120)
+            .filter_map(|entry| {
+                let path = entry.exe.as_deref().map(PathBuf::from).or_else(|| {
+                    match entry.id.as_str() {
+                        "stockfish" => Some(engines.stockfish()),
+                        "maia" => Some(engines.lc0()),
+                        _ => None,
+                    }
+                })?;
+                let mut files = vec![path.clone()];
+                if let Some(weights) = entry.weights.as_deref() {
+                    files.push(PathBuf::from(weights));
+                }
+                if let Some(parent) = path.parent() {
+                    if (entry.id == "maia" || entry.id == "stockfish") && entry.exe.is_none() {
+                        files.extend(
+                            std::fs::read_dir(parent)
+                                .ok()?
+                                .flatten()
+                                .map(|item| item.path())
+                                .filter(|file| file.is_file()),
+                        );
+                    }
+                    files.extend(
+                        std::fs::read_dir(parent)
+                            .ok()?
+                            .flatten()
+                            .map(|item| item.path())
+                            .filter(|file| {
+                                file.extension().is_some_and(|ext| {
+                                    ext.eq_ignore_ascii_case("dll")
+                                        || ext.eq_ignore_ascii_case("nnue")
+                                        || ext.eq_ignore_ascii_case("ini")
+                                })
+                            }),
+                    );
+                    if entry.id == "rodent" {
+                        for directory in ["personalities", "nets", "books"] {
+                            if let Ok(children) = std::fs::read_dir(parent.join(directory)) {
+                                files.extend(
+                                    children
+                                        .flatten()
+                                        .map(|item| item.path())
+                                        .filter(|file| file.is_file()),
+                                );
+                            }
+                        }
+                    }
+                }
+                if entry.adapter == "maia3" {
+                    files.push(
+                        crate::resources::Resources::workspace().join("scripts/maia-policy.py"),
+                    );
+                    if let Some(package) = path
+                        .parent()
+                        .and_then(Path::parent)
+                        .map(|dir| dir.join("Lib/site-packages/maia3/uci.py"))
+                        .filter(|file| file.is_file())
+                    {
+                        files.push(package);
+                    }
+                }
+                files.sort();
+                files.dedup();
+                let mut digest = Sha256::new();
+                digest.update(entry.adapter.as_bytes());
+                digest.update(serde_json::to_vec(&entry.options).ok()?);
+                let mut buffer = [0; 65536];
+                for file in files {
+                    digest.update(file.file_name()?.to_string_lossy().as_bytes());
+                    let mut stream = std::fs::File::open(file).ok()?;
+                    let mut content = Sha256::new();
+                    loop {
+                        let read = stream.read(&mut buffer).ok()?;
+                        if read == 0 {
+                            break;
+                        }
+                        content.update(&buffer[..read]);
+                    }
+                    digest.update(content.finalize());
+                }
+                Some((
+                    entry.id,
+                    digest
+                        .finalize()
+                        .iter()
+                        .map(|x| format!("{x:02x}"))
+                        .collect(),
+                ))
+            })
+            .collect()
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -1094,6 +1440,39 @@ pub fn engine_inventory(
         .filter_map(|row| serde_json::to_value(row).ok())
         .collect::<Vec<_>>();
     for entry in &mut inventory {
+        let id = entry["id"].as_str().unwrap_or_default();
+        let path = entry["exe"]
+            .as_str()
+            .map(PathBuf::from)
+            .or_else(|| match id {
+                "stockfish" => Some(state.stockfish()),
+                "maia" => Some(state.lc0()),
+                _ => None,
+            });
+        if let Some(path) = path {
+            let files = if matches!(id, "stockfish" | "maia") && entry["exe"].is_null() {
+                path.parent()
+                    .and_then(|parent| std::fs::read_dir(parent).ok())
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|item| item.path())
+                    .collect::<Vec<_>>()
+            } else {
+                std::iter::once(path)
+                    .chain(entry["weights"].as_str().map(PathBuf::from))
+                    .collect()
+            };
+            let bytes: u64 = files
+                .iter()
+                .filter_map(|file| std::fs::metadata(file).ok())
+                .filter(|metadata| metadata.is_file())
+                .map(|metadata| metadata.len())
+                .sum();
+            if bytes > 0 {
+                entry["bytes"] = json!(bytes);
+            }
+        }
         entry["category"] = json!(match entry["id"].as_str() {
             Some("maia" | "maia3") => "Human-like",
             Some("leela") => "Neural GPU",
@@ -1223,6 +1602,11 @@ mod tests {
                 ollama_address: None,
                 idle_seconds: Some(0),
                 one_shot: None,
+                human_policy: None,
+                nodes: None,
+                cold_start: None,
+                maximum: None,
+                infinite: None,
             };
             let result = search(
                 &engines,
@@ -1284,12 +1668,20 @@ mod tests {
             ollama_address: None,
             idle_seconds: Some(0),
             one_shot: None,
+            human_policy: None,
+            nodes: None,
+            cold_start: None,
+            maximum: None,
+            infinite: None,
         };
         let flag = AtomicBool::new(false);
         let run = |mode| search(&engines, request(mode), &flag, &flag, None);
         assert!(run("crash").is_err());
         assert!(run("invalid").unwrap().best_move.is_none());
         assert!(run("late").err().unwrap().contains("вовремя"));
+        let stopped = run("stop").unwrap();
+        assert!(stopped.recovered);
+        assert_eq!(stopped.best_move.as_deref(), Some("e7e5"));
         let cancelled = AtomicBool::new(false);
         let task = Mutex::new(ActiveTask {
             channel: "diagnostic".into(),
@@ -1303,6 +1695,7 @@ mod tests {
             nodes: None,
             nps: None,
             stage: "queue".into(),
+            timeout_ms: None,
         });
         std::thread::scope(|scope| {
             let job =

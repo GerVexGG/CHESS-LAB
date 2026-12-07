@@ -190,7 +190,7 @@ export function StatsPage() {
     exportFile('chess-lab-statistics.json', JSON.stringify({ days, wins: stats.wins, losses: stats.losses, draws: stats.draws,
       accuracy: stats.accuracy, curve, openings: Object.fromEntries(bookCounts), opponents: Object.fromEntries(levelCounts),
       attempts: attemptsHere.length, solved: attemptsHere.filter(a => a.success).length,
-      gameCount: stats.games.length, meanDurationMs: stats.meanDuration }, null, 2), 'application/json')
+      gameCount: stats.games.length, interventionCount: stats.interventions.length, meanDurationMs: stats.meanDuration }, null, 2), 'application/json')
   }
   return <><PageHeader title="Статистика" subtitle="Результаты локальных партий и тренировок">
     <button className="secondary" onClick={report}><Download size={15} /> Экспорт отчёта</button>
@@ -216,6 +216,7 @@ export function StatsPage() {
       <section className="panel stack"><h2>Партии и время</h2>
         <div className="record-line"><span>Белыми</span><strong>{stats.byColor('w').length}</strong></div>
         <div className="record-line"><span>Чёрными</span><strong>{stats.byColor('b').length}</strong></div>
+        <div className="record-line"><span>Партии с отменой или ручным вмешательством</span><strong>{stats.interventions.length}</strong></div>
         <div className="record-line"><span>Средняя длительность</span><strong>{stats.meanDuration === undefined ? '—' : formatClock(stats.meanDuration)}</strong></div>
         <div className="record-line"><span>Ошибки на 100 проанализированных ходов</span><strong>{stats.reviewed.length ? Math.round(stats.reviewed.filter(m => m.loss >= 100).length / stats.reviewed.length * 100) : '—'}</strong></div>
       </section>

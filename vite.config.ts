@@ -15,6 +15,8 @@ export default defineConfig({
             { name: 'charts', test: /node_modules[\\/](recharts|d3-[^\\/]+)/ },
             { name: 'chessboard', test: /node_modules[\\/](react-chessboard|@dnd-kit|chess\.js)/ },
             { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)/ },
+            { name: 'engine-verification', test: /src[\\/]core[\\/](?:engine|personality)-baseline\.json$/ },
+            { name: 'calibration-data', test: /src[\\/]core[\\/]calibration-openings\.json$/ },
             { name: 'coach', test: /src[\\/]core[\\/](?:chess-facts|coach-answer|coach-run|coach-tools|smart-coach)\.ts$/ },
           ],
         },

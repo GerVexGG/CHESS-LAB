@@ -39,7 +39,7 @@ export function buildToolRunner(packet: FactPacket, mode: CoachMode, signal: Abo
       if (!(played && !requested.length)) {
         stage('engine')
         const priority = state.settings[0].llm.priority
-        try { await calculateFacts(packet, mode, requested, signal, priority === 'coach' ? 0 : priority === 'game' || priority === 'economy' ? 2 : 1, args.last === true) }
+        try { await calculateFacts(packet, args.human === true ? 'analysis' : mode, requested, signal, priority === 'coach' ? 0 : priority === 'game' || priority === 'economy' ? 2 : 1, args.last === true) }
         catch (error) {
           signal.throwIfAborted()
           packet.warnings.push('Stockfish недоступен для этого расчёта: ' + String(error))
@@ -120,5 +120,5 @@ export async function collectForQuestion(packet: FactPacket, mode: CoachMode, qu
   if (mode === 'opening' || packet.context.openingId || /дебют|ECO/i.test(question)) await tool('get_opening_info')
   if (mode === 'review' && !personal) await tool('get_previous_mistakes')
   if (!packet.hidden && (!personal || refs.length)) await tool(refs.length > 1 ? 'compare_moves' : refs.length ? 'analyze_move' : 'analyze_position',
-    { moves: refs, last: /последн|ошиб/i.test(question) })
+    { moves: refs, last: /последн|ошиб/i.test(question), human: /maia|естеств|находимост|человеческ/i.test(question) })
 }

@@ -55,6 +55,7 @@ pub fn run() {
             engine::expedite_engine,
             engine::engine_status,
             engine::engine_inventory,
+            engine::engine_fingerprints,
             engine::engine_diagnostics,
             engine::stop_engine_tasks,
             engine::show_engine_folder,

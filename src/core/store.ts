@@ -1,11 +1,15 @@
 import { create } from 'zustand'
 import type { CoachChat } from './coach-types'
+import type { Calibration, OpponentProfile, Tournament, TournamentGame } from './opponent-types'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { defaultConfig, pause } from './game'
 import { lookDefaults } from '../ui/appearance'
 import { START } from './chess'
 import { addTab, closeTab, emptyDesk, forkGame } from './workbench'
-import type { AnalysisDocument, Attempt, BookVisit, Desk, DeskTab, EndgameResult, EngineEntry, Game, Guide, MoveReview, Opening, OpeningProgress, OpponentPreset, Position, Review, Route, Settings } from './types'
+import type { AnalysisDocument, Attempt, BookVisit, Desk, DeskTab, EndgameResult, EngineEntry, EngineFailure, Game, Guide, MoveReview, Opening, OpeningProgress, OpponentPreset, Position, Review, Route, Settings } from './types'
+import type { CustomPersonality } from './personalities'
+import engineBaseline from './engine-baseline.json'
+import personalityBaseline from './personality-baseline.json'
 
 export const guideDefaults: Guide = {
   enabled: false, best: true, candidates: true, arrows: true, attacked: false, undefended: false,
@@ -29,11 +33,14 @@ interface Collections {
   games: Game; settings: Settings; attempts: Attempt; openings: OpeningProgress; customOpenings: Opening; positions: Position; reviews: Review; endgames: EndgameResult; desks: Desk
   engineEntries: EngineEntry; opponentPresets: OpponentPreset; bookVisits: BookVisit
   coachChats: CoachChat
+  opponents: OpponentProfile; calibrations: Calibration; tournaments: Tournament; tournamentGames: TournamentGame
+  engineFailures: EngineFailure; personalities: CustomPersonality
 }
 type Collection = keyof Collections
 type Records = { [K in Collection]: Collections[K][] }
 const empty: Records = { games: [], settings: [defaults], attempts: [], openings: [], customOpenings: [], positions: [], reviews: [], endgames: [], desks: [emptyDesk],
-  engineEntries: [], opponentPresets: [], bookVisits: [], coachChats: [] }
+  engineEntries: [], opponentPresets: [], bookVisits: [], coachChats: [], opponents: [], calibrations: [], tournaments: [], tournamentGames: [],
+  engineFailures: [], personalities: [] }
 const browserKey = 'chess-lab-workspace'
 let writes: Promise<unknown> = Promise.resolve()
 
@@ -51,6 +58,9 @@ type Workspace = Records & {
   editorFen: string; puzzleId?: string; puzzleTheme?: string; ready: boolean; engines: [boolean, boolean]; error: string;
   engineInventory: EngineEntry[];
   enginePane?: string; unloadModelPrompt?: boolean;
+  opponentPane?: string;
+  gameEngineStages?: Record<string, string>;
+  engineFingerprints?: Record<string,string>;
   coachExercise?: MoveReview;
   notice: { message: string; type: 'ok' | 'error'; key: number } | null;
   go: (route: Route) => void; notify: (message: string, type?: 'ok' | 'error') => void;
@@ -110,7 +120,8 @@ export const useLab = create<Workspace>((set, get) => ({
     if (existing) { state.focusTab(existing.id); return }
     state.put('desks', addTab(desk, { id: game.id, kind: 'game', gameId: game.id,
       title: game.title ?? (game.mode === 'manual' ? 'Ручная партия' : 'Партия · ' +
-        (game.config.engineName ?? getEngine(game.config.engine, state)?.name ?? game.config.engine)) }))
+        (game.config.opponent?.concealed ? 'Скрытый соперник' : game.config.opponent?.name ?? game.config.engineName ??
+          getEngine(game.config.engine, state)?.name ?? game.config.engine)) }))
     state.focusTab(game.id)
   },
   focusTab: id => {
@@ -226,8 +237,21 @@ export async function loadWorkspace() {
     if (isTauri()) {
       const [engines, engineInventory] = await Promise.all([invoke<[boolean, boolean]>('engine_status'), invoke<EngineEntry[]>('engine_inventory')])
       useLab.setState({ engines, engineInventory })
+      const entries = getEngineEntries().filter(row => !row.disabled && (row.id in engineBaseline || row.id in personalityBaseline || row.diagnostic?.fingerprint))
+      void invoke<Record<string, string>>('engine_fingerprints', { entries }).then(engineFingerprints => {
+        useLab.setState({ engineFingerprints })
+      }).catch(reason => useLab.getState().notify('Проверка файлов движков: ' + String(reason), 'error'))
     }
-    useLab.setState({ ready: true, error: '' })
+    useLab.setState(state => {
+      const rounds = new Map(state.tournamentGames.map(row => [row.id, row]))
+      return { ready: true, error: '', tournaments: state.tournaments.map(row => ({
+        ...row, status: row.status === 'running' ? 'paused' : row.status,
+        rounds: row.rounds.map(round => {
+          const saved = rounds.get(round.id)
+          return saved?.tournamentId === row.id ? { ...round, game: saved.game, elapsedMs: saved.elapsedMs } : round
+        }),
+      })) }
+    })
   } catch (error) {
     useLab.setState({ error: String(error), ready: true })
   }
@@ -245,11 +269,26 @@ export function getEngineEntries(state = useLab.getState()) {
         startupMs: row.version === release.version ? row.startupMs ?? release.startupMs : release.startupMs })
     } else entries.set(row.id, { ...managed, ...row })
   }
-  return [...entries.values()].filter(row => !row.removed)
+  return [...entries.values()].filter(row => !row.removed).map(row => {
+    const baseline = (engineBaseline as Record<string, EngineEntry['diagnostic']>)[row.id]
+    if ((!row.diagnostic || !row.diagnostic.fingerprint && !row.diagnostic.error && !row.diagnostic.invalidated) &&
+        baseline?.fingerprint && state.engineFingerprints?.[row.id] === baseline.fingerprint) {
+      row = { ...row, diagnostic: baseline }
+    }
+    if (row.diagnostic?.moves && state.engineFingerprints && row.diagnostic.fingerprint !== state.engineFingerprints[row.id] &&
+      (row.diagnostic.fingerprint || row.id in engineBaseline)) {
+      row = { ...row, diagnostic: { ...row.diagnostic, moves: undefined, invalidated: row.diagnostic.fingerprint ?
+        'Файлы или параметры запуска изменились.' : 'Старая проверка не содержит контрольной суммы.' } }
+    }
+    const calibration = state.calibrations?.find(result => result.id === 'calibration-' + row.id &&
+      result.engineVersion === (row.version ?? row.name) && result.strength)
+    const verificationFingerprint = state.engineFingerprints?.[row.id]
+    return calibration || verificationFingerprint ? { ...row, calibratedStrength: calibration?.strength ?? row.calibratedStrength, verificationFingerprint } : row
+  })
 }
 
 export function getEngine(id: string, state = useLab.getState()) {
-  return state.engineEntries.find(row => row.id === id) ?? state.engineInventory.find(row => row.id === id)
+  return getEngineEntries(state).find(row => row.id === id)
 }
 
 export function exportFile(name: string, content: string, type = 'text/plain') {

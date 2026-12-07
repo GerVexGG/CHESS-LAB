@@ -12,11 +12,19 @@ import type { EngineEntry, LlmSettings, UciOption, UciValue } from '../core/type
 import { Dialog, Empty, Field, NumberField, PageHeader, Toggle, useFile } from '../ui/common'
 import { EngineCatalogPanel, EngineStoragePanel, engineCategory, refreshEngineInventory, sizeLabel } from './EngineResources'
 import { OllamaPanel } from './OllamaPanel'
+import { characterSupport } from '../core/personalities'
+import { strengthSettings } from '../core/difficulty'
+import { calibrationSummary } from '../core/opponent-lab'
 
 const catalog: Record<string, string> = {
-  stockfish: 'Анализ и игра с NNUE', maia: 'Ходы, характерные для игроков разных рейтингов',
-  leela: 'Поиск с нейросетью на CUDA', maia3: 'Локальная модель человеческих ходов', rodent: 'Параметры характера и дебютные книги',
-  plenty: 'Поиск с оценкой NNUE', berserk: 'Тактический поиск с NNUE', reckless: 'Поисковый движок на Rust',
+  stockfish: 'Подходит для тактической проверки и игры с регулируемой силой.',
+  maia: 'Воспроизводит типичные ходы игроков пяти рейтинговых групп.',
+  leela: 'Альтернатива для анализа на видеокарте NVIDIA.',
+  maia3: 'Показывает, какие ходы человек скорее заметит при данном уровне модели.',
+  rodent: 'Подходит для сравнения характеров с нативными настройками атаки, оценки и дебютной книги.',
+  plenty: 'Движок для практики и анализа с ограничением времени и глубины.',
+  berserk: 'Движок для проверки вариантов и игры с фиксированным бюджетом.',
+  reckless: 'CPU-движок для сравнения поисковых линий и контрольных матчей.',
 }
 const controlled = /^(threads|hash|multipv|ponder|uci_chess960|weightsfile|backend)$/i
 const initial = '8/5k2/8/8/3K4/8/4Q3/8 w - - 0 1'
@@ -41,6 +49,8 @@ export function EngineHub() {
   const [favorites, setFavorites] = useState(false)
   const [feature, setFeature] = useState('')
   const [busy, setBusy] = useState('')
+  const [batch, setBatch] = useState('')
+  const cancelled = useRef(false)
   const [report, setReport] = useState<Diagnostics>()
   const [logChannel, setLogChannel] = useState('')
   const [adding, add] = useState(false)
@@ -55,7 +65,11 @@ export function EngineHub() {
     [row.name, row.id, row.version, row.license].some(value => value?.toLowerCase().includes(filter.trim().toLowerCase())))
     .sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)))
   const selected = filtered.find(row => row.id === id) ?? filtered[0]
-  const patch = (row: EngineEntry, changes: Partial<EngineEntry>) => state.put('engineEntries', { ...row, ...changes })
+  const calibration = state.calibrations.find(row => row.id === 'calibration-' + selected?.id && row.engineVersion === (selected?.version ?? selected?.name))
+  const timing = calibrationSummary(calibration)
+  const patch = (row: EngineEntry, changes: Partial<EngineEntry>) => state.put('engineEntries', { ...row, ...changes,
+    diagnostic: changes.diagnostic ?? (changes.options || changes.exe || changes.weights ?
+      { at: row.diagnostic?.at ?? Date.now(), identity: row.diagnostic?.identity, invalidated: 'Изменены файлы или параметры запуска.' } : row.diagnostic) })
   useEffect(() => {
     if (!isTauri()) return
     let active = true
@@ -111,26 +125,46 @@ export function EngineHub() {
     }
     stopEngine(channel as Channel)
   }
-  async function diagnose(row: EngineEntry, action?: UciOption) {
+  async function diagnose(row: EngineEntry, action?: UciOption, queued = false) {
     const check = action ? { ...row, options: { ...row.options, [action.name]: true } } : row
+    if (!queued) cancelled.current = false
     setBusy(row.id)
     try {
       const result = []
       const entry = row.id === 'stockfish' || row.id === 'maia' ? check : check.exe ? check : undefined
       for (const [fen, moves] of [[START, []], [initial, []], [initial, ['e2e5', 'f7f8']]] as [string, string[]][]) {
+        if (cancelled.current) return
         const board = replay(fen, moves)
         const run = await localEngine.search('diagnostic', { fen, moves, depth: 8, timeMs: 380, multiPv: 2, threads: 1, hash: 24,
-          engine: row.id, entry }, false)
+          engine: row.id, entry, priority: queued ? 5 : 1 }, false)
         if (!run.bestMove || !play(board, run.bestMove)) throw Error('Движок не вернул легальный ответ.')
         result.push(run)
       }
-      patch(row, { removed: false, diagnostic: { at: Date.now(), identity: result[0].identity, moves: result.map(row => row.bestMove!) },
+      const fingerprints = await invoke<Record<string,string>>('engine_fingerprints', { entries: [row] })
+      if (cancelled.current) return
+      if (!fingerprints[row.id]) throw Error('Контрольная сумма файлов движка недоступна.')
+      useLab.setState(s => ({ engineFingerprints: { ...s.engineFingerprints, ...fingerprints } }))
+      patch(row, { removed: false, diagnostic: { at: Date.now(), identity: result[0].identity, fingerprint: fingerprints[row.id], moves: result.map(row => row.bestMove!) },
         startupMs: result[0].reused ? row.startupMs : result[0].startupMs })
     } catch (reason) {
       if (!String(reason).includes('cancelled')) patch(row, { diagnostic: { at: Date.now(), identity: row.diagnostic?.identity, error: String(reason) } })
     } finally { setBusy('') }
   }
+  async function diagnoseAll() {
+    cancelled.current = false
+    const queue = entries.filter(row => available(row) && !row.disabled)
+    for (const [index,row] of queue.entries()) {
+      if (cancelled.current) break
+      setBatch((index + 1) + '/' + queue.length + ' · ' + row.name)
+      await diagnose(row, undefined, true)
+    }
+    setBatch('')
+  }
   return <><PageHeader title="Движки" subtitle="Локальная библиотека UCI, ресурсы и подключение Ollama">
+    <button className="secondary" onClick={() => state.go('opponents')}>Лаборатория соперников</button>
+    <button className="secondary" disabled={!isTauri() || Boolean(batch || busy)} onClick={() => void diagnoseAll()}>Проверить все движки</button>
+    {batch && <span role="status">{batch}</span>}
+    {(batch || busy) && <button className="text-button" onClick={() => { cancelled.current = true; localEngine.cancel('diagnostic') }}>Остановить диагностику</button>}
     <button className="secondary" onClick={stopCalculations}><Power size={16} /> Остановить вычисления</button>
     <button className="primary" disabled={!isTauri()} onClick={() => add(true)}><Plus size={17} /> Подключить движок</button>
   </PageHeader>
@@ -155,8 +189,9 @@ export function EngineHub() {
         const Icon = row.adapter === 'leela' || row.adapter.startsWith('maia') ? BrainCircuit : Cpu
         return <button key={row.id} className="panel engine-card" aria-pressed={selected?.id === row.id} onClick={() => choose(row.id)}>
           <span className="section-icon"><Icon size={19} /></span><span><strong>{row.name}{row.favorite ? ' ★' : ''}</strong><small>{catalog[row.id] ?? engineCategory(row.category)}</small></span>
-          <span className={'tag ' + (row.diagnostic?.moves?.length && !row.disabled ? 'green' : '')}>{row.disabled ? 'Отключён' : row.diagnostic?.error ? 'Ошибка' :
-            row.diagnostic?.moves?.length || row.qualified ? 'Проверен' : available(row) ? 'Ожидает проверки' : 'Нет файла'}</span>
+          <span className={'tag ' + ((row.diagnostic?.moves?.length || row.qualified && !row.diagnostic?.invalidated) && !row.disabled ? 'green' : '')}>
+            {row.disabled ? 'Отключён' : row.diagnostic?.error ? 'Ошибка' :
+              row.diagnostic?.moves?.length || row.qualified && !row.diagnostic?.invalidated ? 'Проверен' : available(row) ? 'Ожидает проверки' : 'Нет файла'}</span>
         </button>
       })}</div>
       {selected && <section className="panel stack engine-detail">
@@ -174,10 +209,14 @@ export function EngineHub() {
           {selected.version && <span className="tag">{selected.version}</span>}
           {selected.bytes != null && <span className="tag">{sizeLabel(selected.bytes)}</span>}
           {selected.startupMs != null && <span className="tag">Старт {selected.startupMs} мс</span>}
+          {timing.wall != null && <span className="tag">Ответ в калибровке {timing.wall} мс</span>}
           {selected.license && <span className="tag">{selected.license}</span>}
           <button className="text-button" onClick={() => patch(selected, { favorite: !selected.favorite })}>{selected.favorite ? 'Убрать из избранного' : 'В избранное'}</button>
         </div>
-        {selected.managed && <p className="muted small">Elo неизвестен. {selected.diagnostic?.moves?.length || selected.qualified ?
+        <p className="muted small">{catalog[selected.id] ?? (selected.category === 'Classic' ?
+          'Для сравнения с классическими движками и игры с ограничениями поиска.' :
+          'Доступен для партий и сравнения ходов при заданных ресурсах.')}</p>
+        {selected.managed && <p className="muted small">{selected.diagnostic?.moves?.length || selected.qualified && !selected.diagnostic?.invalidated ?
           'Подтверждены анализ FEN, история ходов и легальный ответ.' : 'Проверьте движок перед первой партией.'}</p>}
         {selected.source && <a className="text-button" href={selected.source} target="_blank" rel="noreferrer">Официальный источник и лицензия</a>}
         {selected.diagnostic?.identity?.author && <small className="muted">{selected.diagnostic.identity.author}</small>}
@@ -198,7 +237,6 @@ export function EngineHub() {
         {selected.id === 'rodent' && selected.diagnostic?.identity && <button className="secondary" onClick={importRodent}>Импортировать характер Rodent V</button>}
         <div className="row wrap">
           <button className="primary" disabled={!!busy || !available(selected) || selected.disabled} onClick={() => void diagnose(selected)}><Activity size={16} /> Проверить движок</button>
-          {busy && <button className="secondary" onClick={() => localEngine.cancel('diagnostic')}>Отменить проверку</button>}
           <button className="secondary" disabled={!!busy || !available(selected) || selected.disabled} onClick={() => void stop(selected).then(() => diagnose(selected)).catch(error)}><RotateCcw size={16} /> Перезапустить</button>
         </div>
         <div className="row wrap">
@@ -211,8 +249,11 @@ export function EngineHub() {
           }}><Trash2 size={14} /> Удалить запись</button>}
         </div>
         {selected.diagnostic?.error && <p className="error">{selected.diagnostic.error}</p>}
+        {selected.diagnostic?.invalidated && <p className="muted small">{selected.diagnostic.invalidated}</p>}
+        <p className="small">{strengthSettings(selected, 2).method} · {characterSupport(selected, true)} · Калибровка {timing.n ?
+          timing.n + ' замеров' : 'ещё не проведена'}</p>
         {(selected.qualified || selected.diagnostic?.moves) && <div className="subsection stack"><h3>Возможности UCI</h3>
-          {selected.diagnostic?.moves && <span className="small">Легальные ответы · {selected.diagnostic.moves.join(' / ')} · {new Date(selected.diagnostic.at).toLocaleTimeString()}</span>}
+          {selected.diagnostic?.moves && <span className="small">Легальные ответы · {selected.diagnostic.moves.join(' / ')} · {new Date(selected.diagnostic.at).toLocaleString('ru')}</span>}
           <div className="row wrap">{['MultiPV','UCI_Elo','Skill Level','SyzygyPath','UCI_Chess960'].map(name => <span className="tag" key={name}>{name} · {supports(selected, name) ? 'заявлен' : 'нет'}</span>)}</div></div>}
         {busy === selected.id && <p className="muted" role="status">Проверяем UCI, начальную позицию, FEN и историю ходов…</p>}
         {selected.diagnostic?.identity?.options.length ? <details><summary>Параметры UCI · {selected.diagnostic.identity.options.length}</summary>

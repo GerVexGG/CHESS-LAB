@@ -1,6 +1,6 @@
 {
   "name": "chess-lab",
-  "version": "1.4.0-dev",
+  "version": "1.6.2-dev",
   "private": true,
   "type": "module",
   "scripts": {

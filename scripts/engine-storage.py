@@ -83,7 +83,7 @@ def unused():
     connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
     try:
         records = [(collection, json.loads(payload)) for collection, payload in connection.execute(
-            "SELECT collection, payload FROM records WHERE collection IN ('engineEntries','games','settings','opponentPresets')"
+            "SELECT collection, payload FROM records WHERE collection IN ('engineEntries','games','settings','opponentPresets','opponents','tournaments','tournamentGames')"
         )]
     finally:
         connection.close()
@@ -92,8 +92,16 @@ def unused():
     for collection, record in records:
         if collection == "engineEntries":
             continue
-        config = record.get("game", {}) if collection == "settings" else record.get("config", {})
-        referenced.update((config.get("engine"), config.get("blackEngine")))
+        configs = [record.get("game", {})] if collection == "settings" else [record.get("config", {}), record.get("blackConfig", {})]
+        if collection == "tournamentGames":
+            configs = [record.get("game", {}).get(key) or {} for key in ("config", "blackConfig")]
+        if collection == "tournaments":
+            configs += [item.get("config", {}) for item in record.get("options", {}).get("participants", [])]
+            referenced.update(item.get("policy", {}).get("auxiliary") for item in record.get("options", {}).get("participants", []))
+        referenced.add(record.get("policy", {}).get("auxiliary"))
+        for config in configs:
+            config = config or {}
+            referenced.update((config.get("engine"), config.get("blackEngine"), (config.get("opponent") or {}).get("auxiliary")))
     eligible = []
     for folder, entry in installed():
         if entry["id"] not in disabled - referenced:

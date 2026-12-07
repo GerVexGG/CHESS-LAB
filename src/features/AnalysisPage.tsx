@@ -3,11 +3,13 @@ import { Chess } from 'chess.js'
 import { Activity, ArrowRight, Download, GitBranch, Play, Square as Stop } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fenKey, play, replay, START, validatePosition, variation } from '../core/chess'
-import { displayScore, engineSearch, score, stopEngine } from '../core/engine'
+import { displayScore, engineSearch, expediteEngine, score, stopEngine } from '../core/engine'
+import { ultimatePresets } from '../core/difficulty'
 import { forkGame } from '../core/workbench'
 import { inspectPosition, moveReasons, positionAlternatives } from '../core/position-report'
 import { analyse, copyText, exportFile, useLab } from '../core/store'
 import { evaluate, openingName, reviewGame } from '../core/study'
+import { HumanEvaluation } from './HumanEvaluation'
 import type { AnalysisBranch, AnalysisDocument, EngineResult, Review } from '../core/types'
 import { Board, BoardNav, Dialog, Empty, EvaluationRail, Field, NumberField, PageHeader, Toggle, useCorpus, useFlip, useHotkey } from '../ui/common'
 import { SplitGrip } from '../ui/SplitGrip'
@@ -38,6 +40,7 @@ function Analysis({ id, input, playFrom }: { id: string; input: AnalysisDocument
   const [report, setReport] = useState<Review | undefined>(input?.report ?? saved)
   const [error, fail] = useState('')
   const [panel, setPanel] = useState('lines')
+  const [unlimited, setUnlimited] = useState(false)
   const [marks, setMarks] = useState(true)
   const [post, setPost] = useState<EngineResult>()
   const [naming, setNaming] = useState(false)
@@ -77,13 +80,24 @@ function Analysis({ id, input, playFrom }: { id: string; input: AnalysisDocument
   useEffect(() => {
     setResult(undefined)
     setCompared(undefined)
-    if (!stockfish || busy || !live && !refresh) return
+    if (!stockfish || busy || unlimited || !live && !refresh) return
     let valid = true
     const timer = setTimeout(() => void evaluate(start, sequence.slice(0, at), depth, 520, count)
       .then(value => { if (valid) setResult(value) })
       .catch(error => { if (valid && String(error) !== 'cancelled') fail(String(error)) }), 150)
     return () => { valid = false; clearTimeout(timer); stopEngine('analysis') }
-  }, [fen, depth, count, live, stockfish, busy, refresh])
+  }, [fen, depth, count, live, stockfish, busy, refresh, unlimited])
+  useEffect(() => {
+    if (!unlimited) return
+    let active = true
+    const { threads, hash } = ultimatePresets.unlimited
+    void engineSearch('analysis', { fen: start, moves: sequence.slice(0, at), entry: { id: 'stockfish', name: 'Stockfish 19',
+      adapter: 'uci', disabled: false, options: {} }, maximum: true, infinite: true, multiPv: 1, threads, hash }, false)
+      .then(result => { if (active) { setResult(result); setUnlimited(false) } }).catch(error => {
+        if (active) { fail(String(error)); setUnlimited(false) }
+      })
+    return () => { active = false; stopEngine('analysis') }
+  }, [unlimited, fen])
   useEffect(() => () => { job.current++; stopEngine('analysis'); stopEngine('full-analysis') }, [])
 
   function addBranch(steps: string[]) {
@@ -147,6 +161,10 @@ function Analysis({ id, input, playFrom }: { id: string; input: AnalysisDocument
           <strong>{m.ply} · {m.san}</strong><small>{m.label} · −{m.loss} сп.</small></button>)}</div></>}</section>
   return <><PageHeader title="Лаборатория анализа" subtitle="Оценка Stockfish, варианты и разбор решений">
     <button className="secondary" onClick={() => useLab.getState().go('import')}>Загрузить FEN / PGN</button>
+    <button className="secondary" disabled={!stockfish || busy || current.isGameOver()} onClick={() => {
+      if (unlimited) void expediteEngine('analysis')
+      else { setLive(false); setUnlimited(true) }
+    }}>{unlimited ? 'Остановить Ultimate и получить вариант' : 'Ultimate Unlimited'}</button>
     <button className="primary" onClick={fullReport} disabled={!stockfish || !main.length}>{busy ? <Stop size={15} /> : <Activity size={17} />}
       {busy ? 'Остановить · ' + progress + '/' + main.length : 'Разобрать партию'}</button>
   </PageHeader>
@@ -191,6 +209,7 @@ function Analysis({ id, input, playFrom }: { id: string; input: AnalysisDocument
           {compared && <p className="small mono">{compared.played} → {compared.best} · {info.loss} сп.</p>}</div>}
         </>}
         {panel === 'position' && <div className="stack position-insights">
+          <HumanEvaluation key={fen + '/' + at} start={start} moves={sequence.slice(0, at)} played={sequence[at]} game={archived} add={addBranch} />
           <div className="row between"><h2>{opening ? openingName(opening) : positional.phase}</h2>{opening && <span className="tag">{opening.eco}</span>}</div>
           {opening && <small className="muted">{opening.name} · {positional.phase}</small>}
           <div className="record-line"><span>Материальный баланс</span><strong>{positional.material === 0 ? 'Равен' :

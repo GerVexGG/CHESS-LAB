@@ -14,7 +14,7 @@ const position = '8/5k2/8/8/3K4/8/4Q3/8 w - - 0 1'
 const history = ['e2e5', 'f7f8']
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const rows = []
-const resultDir = '.downloads/coach-1.4'
+const resultDir = process.env.CHESS_LAB_POOL_OUT ?? '.downloads/coach-1.4'
 const defaults = { depth: 8, timeMs: 450, multiPv: 2, threads: 1, hash: 24,
   idleSeconds: 12, limits: { threads: 2, parallel: 2, memory: 128 }, priority: 1 }
 

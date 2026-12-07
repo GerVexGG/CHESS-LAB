@@ -25,11 +25,16 @@ export function activeColor(game: Game): Color {
 }
 
 export function engineOwnsTurn(game: Game) {
-  return !game.manualTurn && (game.mode === 'engines' || game.mode !== 'manual' && activeColor(game) !== game.config.player)
+  return !game.manualTurn && !game.manualBoth && enginePlaysColor(game, activeColor(game))
+}
+
+export function enginePlaysColor(game: Game, side: Color) {
+  return game.mode === 'engines' || game.mode !== 'manual' && side !== game.config.player
 }
 
 export function engineFor(game: Game, color: Color) {
-  return game.mode === 'engines' && color === 'b' ? game.config.blackEngine ?? game.config.engine : game.config.engine
+  return game.mode === 'engines' && color === 'b' ? game.blackConfig?.engine ?? game.config.blackEngine ?? game.config.engine :
+    game.config.ultimate && game.mode !== 'engines' ? 'stockfish' : game.config.engine
 }
 
 export function forkGame(game: Game, at: number, title: string, guide?: Guide, now = Date.now()): Game {
@@ -40,17 +45,18 @@ export function forkGame(game: Game, at: number, title: string, guide?: Guide, n
   const position = replay(copy.fen, plies.map(step => step.uci))
   return {
     ...copy, id: crypto.randomUUID(), title, parent: { id: game.id, ply }, plies, future: [], viewPly: null,
-    clock: exact ? copy.clock : plies.at(-1)?.clock ?? clockStart(game.config),
+    clock: exact ? copy.clock : plies.at(-1)?.clock ?? game.training?.startClock ?? clockStart(game.config),
     elapsed: exact ? copy.elapsed : plies.reduce((time, step) => time + step.spent, 0),
     turnElapsed: exact ? copy.turnElapsed : 0,
-    created: now, updated: now, outcome: automaticOutcome(position), favorite: false, manualTurn: false,
+    created: now, updated: now, outcome: automaticOutcome(position), favorite: false, manualTurn: false, manualBoth: false,
+    technicalFailure: undefined, bookState: undefined,
     guide: game.guide ?? guide, imported: false, unrated: true, pgn: undefined,
   }
 }
 
 export function archiveFuture(game: Game, now = Date.now()) {
   const plies = [...game.plies, ...game.future]
-  const branch = forkGame({ ...game, plies, clock: plies.at(-1)?.clock ?? clockStart(game.config),
+  const branch = forkGame({ ...game, plies, clock: plies.at(-1)?.clock ?? game.training?.startClock ?? clockStart(game.config),
     elapsed: plies.reduce((total, step) => total + step.spent, 0), anchor: null, turnElapsed: 0 },
     plies.length, 'Прежнее продолжение', game.guide, now)
   return { ...branch, parent: { id: game.id, ply: game.plies.length } }
