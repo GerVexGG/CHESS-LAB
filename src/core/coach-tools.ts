@@ -1,6 +1,7 @@
 import { addFact, addOpeningFacts, calculateFacts, lineAt, moveReferences, reviewFacts } from './chess-facts'
 import { useLab } from './store'
 import { average, gameStats, loadOpenings, openingName } from './study'
+import { classifyErrors, computeSkills, dueCards, skillsSummary, ERROR_CATEGORIES } from '../training'
 import type { CoachMode, CoachStage, FactPacket } from './coach-types'
 
 export const toolNames = [
@@ -99,6 +100,11 @@ export function buildToolRunner(packet: FactPacket, mode: CoachMode, signal: Abo
           addFact(packet, 'player-' + phase, 'archive', ru + ' · ошибок ' + moves.filter(row => row.loss >= 100).length + ' из ' + moves.length +
             ' разобранных ходов' + (moves.length > 0 ? ', средняя потеря ' + Math.round(average(moves.map(row => row.loss)) ?? 0) + ' сп.' : '.'))
         }
+        const classified = classifyErrors(state.games, state.reviews)
+        const frequent = [...new Map(classified.map(row => [row.category, row])).values()].slice(0, 3)
+          .map(row => (ERROR_CATEGORIES.find(cat => cat.id === row.category)?.name ?? row.category))
+        if (frequent.length) addFact(packet, 'player-error-types', 'archive',
+          'Повторяющиеся типы ошибок · ' + frequent.join(', ') + '.')
         return { ownMoves: own.length }
       }
       case 'get_training_results': {
@@ -106,7 +112,15 @@ export function buildToolRunner(packet: FactPacket, mode: CoachMode, signal: Abo
         const completed = state.endgames.filter(row => row.success).length
         addFact(packet, 'player-training', 'archive', 'Тактика · ' + solved + '/' + state.attempts.length +
           ' успешных попыток. Эндшпили · ' + completed + '/' + state.endgames.length + '.')
-        return { solved, completed }
+        const skills = computeSkills({ games: state.games, reviews: state.reviews, attempts: state.attempts, openings: state.openings, endgames: state.endgames })
+        const summary = skillsSummary(skills)
+        if (summary.rated.length) addFact(packet, 'player-skills', 'archive', 'Уровень навыков (0–100) · ' +
+          summary.rated.map(row => row.name + ' ' + Math.round(row.score!)).join(', ') + '.')
+        if (summary.weakest.length) addFact(packet, 'player-weak-skills', 'archive', 'Слабые навыки · ' +
+          summary.weakest.map(row => row.name + ' ' + Math.round(row.score!)).join(', ') + '.')
+        const due = dueCards(state.srs)
+        if (due.length) addFact(packet, 'player-due', 'archive', 'Карточек к повторению · ' + due.length + '.')
+        return { solved, completed, due: due.length }
       }
       default: return {}
     }

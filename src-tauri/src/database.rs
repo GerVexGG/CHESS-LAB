@@ -23,6 +23,10 @@ const COLLECTIONS: &[&str] = &[
     "tournamentGames",
     "engineFailures",
     "personalities",
+    "exercises",
+    "srs",
+    "studyPlans",
+    "puzzleSets",
 ];
 
 pub struct Database(Mutex<Connection>);

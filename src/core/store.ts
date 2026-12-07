@@ -10,6 +10,7 @@ import type { AnalysisDocument, Attempt, BookVisit, Desk, DeskTab, EndgameResult
 import type { CustomPersonality } from './personalities'
 import engineBaseline from './engine-baseline.json'
 import personalityBaseline from './personality-baseline.json'
+import type { Exercise, PuzzleSet, ReviewCard, StudyPlan } from '../training/types'
 
 export const guideDefaults: Guide = {
   enabled: false, best: true, candidates: true, arrows: true, attacked: false, undefended: false,
@@ -35,12 +36,14 @@ interface Collections {
   coachChats: CoachChat
   opponents: OpponentProfile; calibrations: Calibration; tournaments: Tournament; tournamentGames: TournamentGame
   engineFailures: EngineFailure; personalities: CustomPersonality
+  exercises: Exercise; srs: ReviewCard; studyPlans: StudyPlan; puzzleSets: PuzzleSet
 }
 type Collection = keyof Collections
 type Records = { [K in Collection]: Collections[K][] }
 const empty: Records = { games: [], settings: [defaults], attempts: [], openings: [], customOpenings: [], positions: [], reviews: [], endgames: [], desks: [emptyDesk],
   engineEntries: [], opponentPresets: [], bookVisits: [], coachChats: [], opponents: [], calibrations: [], tournaments: [], tournamentGames: [],
-  engineFailures: [], personalities: [] }
+  engineFailures: [], personalities: [],
+  exercises: [], srs: [], studyPlans: [], puzzleSets: [] }
 const browserKey = 'chess-lab-workspace'
 let writes: Promise<unknown> = Promise.resolve()
 
