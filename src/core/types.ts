@@ -2,7 +2,7 @@ import type { Color } from 'chess.js'
 import type { CoachProvider } from './coach-types'
 import type { Appearance, pieceSets, themes } from '../ui/appearance'
 
-export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare' | 'engines' | 'aiCoach'
+export type Route = 'home' | 'game' | 'analysis' | 'openings' | 'tactics' | 'endgames' | 'editor' | 'coach' | 'history' | 'stats' | 'settings' | 'import' | 'compare' | 'engines' | 'aiCoach' | 'training'
 export type EngineId = string
 export type UciValue = string | boolean | number
 export type UciOption = { name: string; kind: 'check' | 'spin' | 'combo' | 'string' | 'button'; default?: string | null; min?: number | null; max?: number | null; choices: string[] }

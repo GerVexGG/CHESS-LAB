@@ -6,6 +6,7 @@ import { lookDefaults } from '../ui/appearance'
 import { START } from './chess'
 import { addTab, closeTab, emptyDesk, forkGame } from './workbench'
 import type { AnalysisDocument, Attempt, BookVisit, Desk, DeskTab, EndgameResult, EngineEntry, Game, Guide, MoveReview, Opening, OpeningProgress, OpponentPreset, Position, Review, Route, Settings } from './types'
+import type { Exercise, PuzzleSet, ReviewCard, StudyPlan } from '../training/types'
 
 export const guideDefaults: Guide = {
   enabled: false, best: true, candidates: true, arrows: true, attacked: false, undefended: false,
@@ -29,11 +30,12 @@ interface Collections {
   games: Game; settings: Settings; attempts: Attempt; openings: OpeningProgress; customOpenings: Opening; positions: Position; reviews: Review; endgames: EndgameResult; desks: Desk
   engineEntries: EngineEntry; opponentPresets: OpponentPreset; bookVisits: BookVisit
   coachChats: CoachChat
+  exercises: Exercise; srs: ReviewCard; studyPlans: StudyPlan; puzzleSets: PuzzleSet
 }
 type Collection = keyof Collections
 type Records = { [K in Collection]: Collections[K][] }
 const empty: Records = { games: [], settings: [defaults], attempts: [], openings: [], customOpenings: [], positions: [], reviews: [], endgames: [], desks: [emptyDesk],
-  engineEntries: [], opponentPresets: [], bookVisits: [], coachChats: [] }
+  engineEntries: [], opponentPresets: [], bookVisits: [], coachChats: [], exercises: [], srs: [], studyPlans: [], puzzleSets: [] }
 const browserKey = 'chess-lab-workspace'
 let writes: Promise<unknown> = Promise.resolve()
 
