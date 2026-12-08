@@ -6,3 +6,5 @@ src-tauri/target/
 .downloads/
 
 /engine-downloads/
+
+/references/
